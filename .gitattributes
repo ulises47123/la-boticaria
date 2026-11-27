@@ -3,3 +3,10 @@
 *.gradle    text eol=lf
 *.mk        text eol=lf
 *.sh        text eol=lf
+# la boticaria: el bot y el panel van al teléfono tal cual (fin de renglón LF siempre)
+boticaria-bot/**      text eol=lf
+boticaria-bot/**/*.jpg binary
+boticaria-bot/**/*.webp binary
+boticaria-bot/**/*.mp4 binary
+boticaria-bot/**/*.ogg binary
+app/src/main/assets/** text eol=lf
