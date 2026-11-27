@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Fondo del ícono adaptable (igual que en la app de la boticaria) -->
-    <color name="fondo_icono">#14403A</color>
+    <!-- fondo_icono (fondo del ícono adaptable) está en botica_valores.xml -->
 </resources>

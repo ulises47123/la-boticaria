@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_nombre">la boticaria</string>
+
+    <color name="fondo">#F1F6F2</color>
+    <color name="tarjeta">#FFFFFF</color>
+    <color name="borde">#CFDDD3</color>
+    <color name="texto">#12261F</color>
+    <color name="texto_suave">#536B60</color>
+    <color name="verde">#2F8F57</color>
+    <color name="verde_oscuro">#14403A</color>
+    <color name="apagar">#5E6F68</color>
+    <color name="rojo">#B3261E</color>
+    <color name="fondo_icono">#14403A</color>
+
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fondo</item>
+        <item name="android:colorPrimary">@color/verde_oscuro</item>
+        <item name="android:colorPrimaryDark">@color/verde_oscuro</item>
+        <item name="android:statusBarColor">@color/verde_oscuro</item>
+        <item name="android:colorAccent">@color/verde</item>
+        <item name="android:navigationBarColor">@color/fondo</item>
+    </style>
+
+    <style name="Boton" parent="android:Widget.Material.Button">
+        <item name="android:minHeight">54dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="BotonPrincipal" parent="Boton">
+        <item name="android:background">@drawable/boton_principal</item>
+        <item name="android:textColor">#FFFFFF</item>
+    </style>
+
+    <style name="BotonSecundario" parent="Boton">
+        <item name="android:background">@drawable/boton_secundario</item>
+        <item name="android:textColor">@color/texto</item>
+    </style>
+
+    <!-- El botón de encender y apagar -->
+    <style name="BotonGrande" parent="BotonPrincipal">
+        <item name="android:minHeight">76dp</item>
+        <item name="android:textSize">22sp</item>
+    </style>
+</resources>

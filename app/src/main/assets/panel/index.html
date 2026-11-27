@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Panel de la boticaria</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="cabecera">
+    <button class="icono-boton" id="atras" aria-label="Volver">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <h1 id="titulo">Panel de control</h1>
+  </header>
+  <main id="vista" aria-live="polite">
+    <div class="cargando"><div class="ruedita"></div>Abriendo el panel…</div>
+  </main>
+  <div class="avisos" id="avisos" role="status" aria-live="polite"></div>
+
+  <script src="idiomas.js"></script>
+  <script src="editor.js"></script>
+  <script src="consola.js"></script>
+  <script src="panel.js"></script>
+  <script src="compartir.js"></script>
+  <!-- Solo para probar en la PC: en la app este archivo no está y no pasa nada. -->
+  <script type="module" src="simulador.js" onerror="void 0"></script>
+</body>
+</html>
