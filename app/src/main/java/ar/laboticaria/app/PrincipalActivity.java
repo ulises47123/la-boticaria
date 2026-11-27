@@ -48,20 +48,21 @@ public class PrincipalActivity extends Activity {
     private boolean visible;
     private boolean ocupado;          // hay una acción en curso: no pisar lo que se muestra
     private boolean mostrarInstalar;  // se intentó encender y no arrancó
-    private boolean actualizando;     // se le pidió a Termux que reemplace el bot por el de esta app
+    private boolean actualizando;     // se está instalando (o reemplazando) el bot con el de esta app
+    private boolean primeraVez;       // es la primera instalación (para los textos)
     private boolean actualizacionFallida;
     private long actualizandoDesde;
-    private static final long ACTUALIZAR_MAXIMO_MS = 8 * 60 * 1000;
+    private static final long ACTUALIZAR_MAXIMO_MS = 45 * 60 * 1000; // la primera vez actualiza todos los paquetes
     private Runnable trasPermiso;
     private JSONObject estado;
 
     private static String pasosInstalar() {
-        return t("Se hace una sola vez. Necesita internet.\n\n"
-                + "1. Tocá «Instalar». Se abre Termux (una pantalla negra).\n"
-                + "2. Esperá a que aparezca el signo $ (la primera vez tarda un poquito).\n"
-                + "3. Dejá el dedo apretado sobre la pantalla negra y tocá «Paste» (Pegar).\n"
-                + "4. Tocá Enter ↵ en el teclado.\n"
-                + "5. Esperá unos minutos sin cerrar Termux. Cuando diga «Podés volver a la app», volvé acá.");
+        return t("Se hace una sola vez y necesita internet. Todo pasa adentro de esta app.\n\n"
+                + "1. Tocá «Instalar».\n"
+                + "2. Primero se preparan los programas básicos (un cartel, menos de un minuto).\n"
+                + "3. Después se instala el bot: la barrita muestra el avance. La primera vez puede tardar "
+                + "varios minutos; podés dejar la app en segundo plano.\n"
+                + "4. Cuando termina, el bot se enciende solo.");
     }
 
     private TextView titulo, detalle, codigo, vence, ayudaArranque, estadoBateria, estadoAutoinicio, textoAvance;
@@ -170,8 +171,8 @@ public class PrincipalActivity extends Activity {
         pasoInstalar.addView(texto(pasosInstalar(), 15, false));
         botonReinstalar = boton(t("Instalar de nuevo"), false, v -> instalar());
         pasoInstalar.addView(botonReinstalar);
-        ayudaArranque = texto(t("¿Te salió un aviso de Termux que dice «allow-external-apps»?\n"
-                + "Bajá las notificaciones, en Termux tocá «Exit», y después tocá «Encender» acá."), 14, false);
+        ayudaArranque = texto(t("Si no arranca, revisá que haya internet y tocá «Instalar de nuevo». "
+                + "Lo que pasó queda en ~/la-boticaria/actualizacion.log (panel → Avanzado → Terminal)."), 14, false);
         pasoInstalar.addView(ayudaArranque);
         caja.addView(pasoInstalar);
 
@@ -226,7 +227,7 @@ public class PrincipalActivity extends Activity {
         pasoBateria = tarjeta();
         pasoBateria.addView(texto(t("Que no se apague"), 17, true));
         pasoBateria.addView(texto(t("El celular apaga las apps para ahorrar batería. Hacé estos pasos una sola vez "
-                + "para que no apague a Termux, que es donde vive el bot."), 15, false));
+                + "para que no apague a la boticaria, que es donde vive el bot."), 15, false));
         estadoBateria = fila(pasoBateria, t("1. Batería sin límites"),
                 t("Si aparece un cartel, tocá «Permitir». Si se abre una pantalla, elegí «Sin restricciones»."),
                 t("Arreglar"), v -> abrirAjuste(Bateria.pantallasBateria(this), t("Elegí «Sin restricciones» o «Permitir».")));
@@ -240,10 +241,10 @@ public class PrincipalActivity extends Activity {
         filaSamsung.setOrientation(LinearLayout.VERTICAL);
         pasoBateria.addView(filaSamsung);
         fila(filaSamsung, t("Samsung: que nunca se duerma"),
-                t("Tocá «+» o «Agregar», elegí Termux y confirmá."),
-                t("Abrir"), v -> abrirAjuste(Bateria.pantallasSamsung(), t("Agregá Termux a la lista.")));
+                t("Tocá «+» o «Agregar», elegí la boticaria y confirmá."),
+                t("Abrir"), v -> abrirAjuste(Bateria.pantallasSamsung(), t("Agregá la boticaria a la lista.")));
         fila(pasoBateria, t("Candado en recientes"),
-                t("Abrí las apps recientes (el botón ▢ o deslizando desde abajo), mantené apretado Termux "
+                t("Abrí las apps recientes (el botón ▢ o deslizando desde abajo), mantené apretada la boticaria "
                         + "y tocá el candado. Si tu celular no tiene candado, no pasa nada."),
                 null, null);
         fila(pasoBateria, t("Si igual se apaga"),
@@ -632,11 +633,14 @@ public class PrincipalActivity extends Activity {
             actualizacionFallida = true;
             mostrarInstalar = true;
             new AlertDialog.Builder(this)
-                    .setTitle(t("No se pudo actualizar"))
-                    .setMessage(t("El bot viejo sigue andando. Revisá que haya internet y tocá «Reintentar».\n\nLo último que pasó:\n{0}", problema))
+                    .setTitle(primeraVez ? t("No se pudo instalar") : t("No se pudo actualizar"))
+                    .setMessage(primeraVez
+                            ? t("Revisá que haya internet y tocá «Reintentar».\n\nLo último que pasó:\n{0}", problema)
+                            : t("El bot viejo sigue andando. Revisá que haya internet y tocá «Reintentar».\n\nLo último que pasó:\n{0}", problema))
                     .setPositiveButton(t("Reintentar"), (d, w) -> {
                         actualizacionFallida = false;
-                        actualizar();
+                        if (primeraVez) instalar();
+                        else actualizar();
                     })
                     .setNegativeButton(t("Cerrar"), null)
                     .show();
@@ -645,16 +649,21 @@ public class PrincipalActivity extends Activity {
         if (actualizando) {
             int va = Math.max(Motor.avance, 2);
             barra.setProgress(va);
-            String paso = va < 15 ? t("Bajando la versión nueva") : va < 25 ? t("Preparando") : va < 50 ? t("Revisando los programas") : va < 75 ? t("Instalando las librerías") : va < 90 ? t("Probando que ande") : t("Encendiendo el bot nuevo");
+            String paso = va < 15 ? t("Preparando la versión nueva") : va < 25 ? t("Preparando") : va < 50 ? t("Revisando los programas") : va < 75 ? t("Instalando las librerías") : va < 90 ? t("Probando que ande") : t("Encendiendo el bot nuevo");
             textoAvance.setText(paso + " · " + va + " %");
         }
 
         boolean verInstalar = false, verNumero = false, verCodigo = false, verListo = false;
         switch (actualizando ? "actualizando" : e) {
             case "actualizando":
-                titulo.setText(t("Actualizando el bot…"));
-                detalle.setText(t("Se está poniendo la versión nueva. Tarda uno o dos minutos y necesita internet. "
-                        + "No hace falta vincular de nuevo."));
+                if (primeraVez) {
+                    titulo.setText(t("Instalando el bot…"));
+                    detalle.setText(t("Necesita internet. La primera vez puede tardar varios minutos; podés dejar la app en segundo plano."));
+                } else {
+                    titulo.setText(t("Actualizando el bot…"));
+                    detalle.setText(t("Se está poniendo la versión nueva. Tarda uno o dos minutos y necesita internet. "
+                            + "No hace falta vincular de nuevo."));
+                }
                 break;
             case "apagado":
                 if (falta != null) {
@@ -717,7 +726,7 @@ public class PrincipalActivity extends Activity {
                 break;
         }
         if (actualizacionFallida && !encendido) {
-            detalle.setText(t("No se pudo actualizar solo. Tocá «Instalar de nuevo» acá abajo y seguí los pasos."));
+            detalle.setText(t("No se pudo instalar. Revisá que haya internet y tocá «Instalar de nuevo» acá abajo."));
         }
         boton.setText(encendido ? t("Apagar") : instalado ? t("Encender") : t("Instalar"));
         if (encendidoVisto == null || encendidoVisto != encendido) {
@@ -780,7 +789,7 @@ public class PrincipalActivity extends Activity {
         if (Bateria.abrirPrimera(this, pantallas)) {
             Toast.makeText(this, queHacer, Toast.LENGTH_LONG).show();
         } else {
-            aviso(t("No encontré esa pantalla"), t("Hacelo a mano: Ajustes → Aplicaciones → Termux → Batería → «Sin restricciones»."));
+            aviso(t("No encontré esa pantalla"), t("Hacelo a mano: Ajustes → Aplicaciones → la boticaria → Batería → «Sin restricciones»."));
         }
     }
 
@@ -843,7 +852,7 @@ public class PrincipalActivity extends Activity {
                     if (e != null && !Motor.claveVieja(e)) {
                         startActivity(new Intent(this, PanelActivity.class));
                     } else {
-                        aviso(t("No se pudo abrir el panel"), t("Termux no contestó. Abrí Termux una vez, volvé y probá de nuevo."));
+                        aviso(t("No se pudo abrir el panel"), t("El bot no contestó. Esperá unos segundos y probá de nuevo."));
                     }
                 });
             }).start();
@@ -926,13 +935,13 @@ public class PrincipalActivity extends Activity {
             actualizacionFallida = true;
             mostrar();
             aviso(t("Sin ese permiso no puedo encenderlo desde acá"),
-                    t("Podés instalarlo y encenderlo a mano con «Instalar», pegándolo en Termux."));
+                    t("Probá de nuevo con «Instalar de nuevo»."));
         }
     }
 
     // ---------- actualizar ----------
 
-    /** Le pide a Termux que reemplace el bot por el de esta app (en segundo plano, sin pegar nada). */
+    /** Pone el bot que viene en esta app en ~/la-boticaria y corre su instalador en segundo plano (MotorInterno). */
     private void actualizar() {
         if (trasPermiso != null) return; // ya se está pidiendo el permiso
         conPermiso(() -> {
@@ -960,35 +969,30 @@ public class PrincipalActivity extends Activity {
     // ---------- instalar ----------
 
     /**
-     * Se instala pegando el instalador en Termux, no con RUN_COMMAND: en un Termux recién instalado
-     * RUN_COMMAND se rechaza ("requires allow-external-apps") y ese permiso lo da el propio instalador.
+     * Instala todo sin salir de la app: primero los programas básicos de Termux (el «bootstrap», que
+     * viene dentro del APK; muestra su propio cartel) y después el bot, como una actualización.
      */
     private void instalar() {
-        String falta = motor.queFalta();
-        if (falta != null) {
-            aviso(t("No se puede todavía"), falta);
+        primeraVez = !estaInstalado();
+        if (MotorInterno.hayBootstrap()) {
+            actualizar();
             return;
         }
-        final String comando;
-        try {
-            comando = motor.comandoInstalar();
-        } catch (Exception e) {
-            aviso(t("No se pudo preparar"), t("Falta el instalador dentro de la app. Hay que compilarla de nuevo."));
-            return;
-        }
-        if (comando == null) return;
-        new AlertDialog.Builder(this)
-                .setTitle(t("Instalar"))
-                .setMessage(pasosInstalar())
-                .setPositiveButton(t("Abrir Termux"), (d, w) -> {
-                    copiar(comando, t("Listo. Ahora en Termux: dedo apretado → «Paste» → Enter."));
-                    motor.mostrarInstalacion(this);
-                })
-                .setNegativeButton(t("Cancelar"), null)
-                .show();
+        titulo.setText(t("Preparando los programas básicos…"));
+        detalle.setText(t("Se hace una sola vez. Tarda menos de un minuto."));
+        com.termux.app.TermuxInstaller.setupBootstrapIfNeeded(this, () -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (MotorInterno.hayBootstrap()) {
+                actualizar();
+            } else {
+                actualizacionFallida = true;
+                mostrarInstalar = true;
+                mostrar();
+            }
+        });
     }
 
-    /** Si alguna vez se vio el bot andando en este teléfono (o sea, ya se instaló en Termux). */
+    /** Si alguna vez se vio el bot andando en este teléfono (o sea, ya se instaló). */
     private boolean estaInstalado() {
         return Motor.ajustes(this).getBoolean("instalado", false);
     }

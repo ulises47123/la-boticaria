@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  * KeyMapper y ShizukuPlus (Xiaomi), y el código de Settings/PowerManager de AOSP.
  */
 final class Bateria {
-    static final String TERMUX = MotorTermux.TERMUX;
+    /** El paquete donde vive el bot: desde la 2.0 es esta misma app (com.termux). */
+    static final String TERMUX = "com.termux";
     private static final int OP_AUTOINICIO_XIAOMI = 10008;
 
     private Bateria() {
@@ -78,15 +79,15 @@ final class Bateria {
     /** Qué hay que hacer en la pantalla de «inicio automático» de este celular. */
     // Va Termux y también la boticaria: la app es la que vuelve a encender el bot si el teléfono lo cierra.
     static String ayudaAutoinicio() {
-        if (esEmuiViejo()) return t("Se abre «Aplicaciones protegidas» (o la limpieza al bloquear): Termux y la boticaria tienen que quedar protegidas / en «no cerrar».");
-        if (esHuawei()) return t("Se abre «Inicio de aplicaciones»: en Termux y en la boticaria apagá «Administrar automáticamente» y dejá prendidos los 3 interruptores.");
-        return t("Se abre una lista: buscá Termux y la boticaria y activalas.");
+        if (esEmuiViejo()) return t("Se abre «Aplicaciones protegidas» (o la limpieza al bloquear): la boticaria tiene que quedar protegida / en «no cerrar».");
+        if (esHuawei()) return t("Se abre «Inicio de aplicaciones»: en la boticaria apagá «Administrar automáticamente» y dejá prendidos los 3 interruptores.");
+        return t("Se abre una lista: buscá la boticaria y activala.");
     }
 
     static String avisoAutoinicio() {
-        if (esEmuiViejo()) return t("Dejá Termux y la boticaria protegidas / en «no cerrar».");
-        if (esHuawei()) return t("En Termux y la boticaria: apagá «Administrar automáticamente» y prendé los 3 interruptores.");
-        return t("Buscá Termux y la boticaria y activalas.");
+        if (esEmuiViejo()) return t("Dejá la boticaria protegida / en «no cerrar».");
+        if (esHuawei()) return t("En la boticaria: apagá «Administrar automáticamente» y prendé los 3 interruptores.");
+        return t("Buscá la boticaria y activala.");
     }
 
     /** Las marcas que, además de la batería, tienen su propio «inicio automático» que frena apps. */
@@ -189,9 +190,9 @@ final class Bateria {
         }
         if (esXiaomi()) {
             l.add(componente("com.miui.securitycenter", "com.miui.powercenter.legacypowerrank.PowerDetailActivity")
-                    .setData(paquete()).putExtra("package_name", TERMUX).putExtra("package_label", "Termux"));
+                    .setData(paquete()).putExtra("package_name", TERMUX).putExtra("package_label", "la boticaria"));
             l.add(componente("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
-                    .putExtra("package_name", TERMUX).putExtra("package_label", "Termux"));
+                    .putExtra("package_name", TERMUX).putExtra("package_label", "la boticaria"));
         }
         // Android 9+: «Uso de batería de la app» → Sin restricciones
         l.add(new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", paquete()));

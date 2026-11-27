@@ -126,7 +126,7 @@ final class Idioma {
         d("Hay un problema", "There's a problem", "There's a problem", "Es gibt ein Problem", "¡Por mil demonios, hay un problema!");
         d("El bot no pudo arrancar.", "The bot couldn't start.", "The bot couldn't start.",
                 "Der Bot konnte nicht starten.", "El barco no pudo zarpar.");
-        d("No se pudo actualizar solo. Tocá «Instalar de nuevo» acá abajo y seguí los pasos.",
+        d("No se pudo instalar. Revisá que haya internet y tocá «Instalar de nuevo» acá abajo.",
                 "It couldn't update by itself. Tap \"Install again\" below and follow the steps.",
                 "It couldn't update on its own. Tap \"Install again\" below and follow the steps.",
                 "Das automatische Update hat nicht geklappt. Tippe unten auf „Neu installieren“ und folge den Schritten.",
@@ -179,7 +179,7 @@ final class Idioma {
                 "Se prepara sin levar anclas. Tarda unos segundos.");
         d("No se pudo abrir el panel", "Couldn't open the panel", "Couldn't open the panel",
                 "Kontrollzentrum konnte nicht geöffnet werden", "¡El timón está trabado!");
-        d("Termux no contestó. Abrí Termux una vez, volvé y probá de nuevo.",
+        d("El bot no contestó. Esperá unos segundos y probá de nuevo.",
                 "Termux didn't respond. Open Termux once, come back and try again.",
                 "Termux didn't respond. Open Termux once, come back and try again.",
                 "Termux hat nicht geantwortet. Öffne Termux einmal, komm zurück und versuch es nochmal.",
@@ -331,10 +331,10 @@ final class Idioma {
         d("Abrir", "Open", "Open", "Öffnen", "Abrir");
         d("Samsung: que nunca se duerma", "Samsung: never put it to sleep", "Samsung: never put it to sleep",
                 "Samsung: nie in den Ruhezustand", "Samsung: que el vigía nunca se duerma");
-        d("Tocá «+» o «Agregar», elegí Termux y confirmá.", "Tap \"+\" or \"Add\", choose Termux and confirm.",
+        d("Tocá «+» o «Agregar», elegí la boticaria y confirmá.", "Tap \"+\" or \"Add\", choose Termux and confirm.",
                 "Tap \"+\" or \"Add\", choose Termux and confirm.", "Tippe auf „+“ oder „Hinzufügen“, wähle Termux und bestätige.",
-                "Tocá «+» o «Agregar», elegí Termux y confirmá. ¡Arrr!");
-        d("Agregá Termux a la lista.", "Add Termux to the list.", "Add Termux to the list.", "Füge Termux zur Liste hinzu.",
+                "Tocá «+» o «Agregar», elegí la boticaria y confirmá. ¡Arrr!");
+        d("Agregá la boticaria a la lista.", "Add Termux to the list.", "Add Termux to the list.", "Füge Termux zur Liste hinzu.",
                 "Sumá a Termux a la tripulación.");
         d("Candado en recientes", "Lock in recent apps", "Lock in recent apps", "In den letzten Apps sperren",
                 "Candado en el cofre de recientes");
@@ -361,7 +361,7 @@ final class Idioma {
         d("✗ Falta", "✗ To do", "✗ To do", "✗ Fehlt", "✗ Falta");
         d("No encontré esa pantalla", "Couldn't find that screen", "Couldn't find that screen",
                 "Diesen Bildschirm habe ich nicht gefunden", "No encontré esa isla en el mapa");
-        d("Hacelo a mano: Ajustes → Aplicaciones → Termux → Batería → «Sin restricciones».",
+        d("Hacelo a mano: Ajustes → Aplicaciones → la boticaria → Batería → «Sin restricciones».",
                 "Do it manually: Settings → Apps → Termux → Battery → \"Unrestricted\".",
                 "Do it manually: Settings → Apps → Termux → Battery → \"Unrestricted\".",
                 "Mach es von Hand: Einstellungen → Apps → Termux → Akku → „Nicht eingeschränkt“.",
@@ -380,7 +380,7 @@ final class Idioma {
         d("Sin ese permiso no puedo encenderlo desde acá", "Without that permission I can't turn it on from here",
                 "Without that permission I can't switch it on from here", "Ohne diese Berechtigung kann ich ihn hier nicht einschalten",
                 "Sin ese permiso del capitán no puedo zarpar desde acá");
-        d("Podés instalarlo y encenderlo a mano con «Instalar», pegándolo en Termux.",
+        d("Probá de nuevo con «Instalar de nuevo».",
                 "You can install and start it manually with \"Install\", by pasting it into Termux.",
                 "You can install and start it manually with \"Install\", by pasting it into Termux.",
                 "Du kannst ihn mit „Installieren“ von Hand installieren und starten, indem du es in Termux einfügst.",
@@ -431,32 +431,32 @@ final class Idioma {
         d("El archivo es demasiado pesado (máximo 32 MB).", "The file is too big (32 MB max).",
                 "The file is too big (32 MB max).", "Die Datei ist zu groß (maximal 32 MB).",
                 "Ese cofre pesa demasiado (máximo 32 MB).");
-        d("Se abre «Aplicaciones protegidas» (o la limpieza al bloquear): Termux y la boticaria tienen que quedar protegidas / en «no cerrar».",
+        d("Se abre «Aplicaciones protegidas» (o la limpieza al bloquear): la boticaria tiene que quedar protegida / en «no cerrar».",
                 "This opens \"Protected apps\" (or cleanup on lock): Termux and la boticaria must be protected / set to \"don't close\".",
                 "This opens \"Protected apps\" (or clean-up on lock): Termux and la boticaria must be protected / set to \"don't close\".",
                 "Das öffnet „Geschützte Apps“ (oder die Bereinigung beim Sperren): Termux und la boticaria müssen geschützt sein / auf „nicht schließen“ stehen.",
-                "Se abre «Aplicaciones protegidas» (o la limpieza al bloquear): Termux y la boticaria tienen que quedar protegidas / en «no cerrar». ¡Que nadie las tire por la borda!");
-        d("Se abre «Inicio de aplicaciones»: en Termux y en la boticaria apagá «Administrar automáticamente» y dejá prendidos los 3 interruptores.",
+                "Se abre «Aplicaciones protegidas» (o la limpieza al bloquear): la boticaria tiene que quedar protegida / en «no cerrar». ¡Que nadie las tire por la borda!");
+        d("Se abre «Inicio de aplicaciones»: en la boticaria apagá «Administrar automáticamente» y dejá prendidos los 3 interruptores.",
                 "This opens \"App launch\": for Termux and la boticaria, turn off \"Manage automatically\" and leave the 3 switches on.",
                 "This opens \"App launch\": for Termux and la boticaria, switch off \"Manage automatically\" and leave the 3 switches on.",
                 "Das öffnet „App-Start“: Bei Termux und la boticaria „Automatisch verwalten“ ausschalten und die 3 Schalter anlassen.",
                 "Se abre «Inicio de aplicaciones»: en Termux y en la boticaria apagá «Administrar automáticamente» y dejá prendidos los 3 interruptores, marinero.");
-        d("Se abre una lista: buscá Termux y la boticaria y activalas.",
+        d("Se abre una lista: buscá la boticaria y activala.",
                 "A list opens: find Termux and la boticaria and turn them on.",
                 "A list opens: find Termux and la boticaria and switch them on.",
                 "Eine Liste geht auf: Such Termux und la boticaria und aktiviere sie.",
                 "Se abre una lista: buscá Termux y la boticaria y sumalas a la tripulación.");
-        d("Dejá Termux y la boticaria protegidas / en «no cerrar».",
+        d("Dejá la boticaria protegida / en «no cerrar».",
                 "Keep Termux and la boticaria protected / set to \"don't close\".",
                 "Keep Termux and la boticaria protected / set to \"don't close\".",
                 "Lass Termux und la boticaria geschützt / auf „nicht schließen“.",
-                "Dejá Termux y la boticaria protegidas / en «no cerrar». ¡Arrr!");
-        d("En Termux y la boticaria: apagá «Administrar automáticamente» y prendé los 3 interruptores.",
+                "Dejá la boticaria protegida / en «no cerrar». ¡Arrr!");
+        d("En la boticaria: apagá «Administrar automáticamente» y prendé los 3 interruptores.",
                 "For Termux and la boticaria: turn off \"Manage automatically\" and turn on the 3 switches.",
                 "For Termux and la boticaria: switch off \"Manage automatically\" and switch on the 3 switches.",
                 "Bei Termux und la boticaria: „Automatisch verwalten“ ausschalten und die 3 Schalter einschalten.",
-                "En Termux y la boticaria: apagá «Administrar automáticamente» y prendé los 3 interruptores.");
-        d("Buscá Termux y la boticaria y activalas.", "Find Termux and la boticaria and turn them on.",
+                "En la boticaria: apagá «Administrar automáticamente» y prendé los 3 interruptores.");
+        d("Buscá la boticaria y activala.", "Find Termux and la boticaria and turn them on.",
                 "Find Termux and la boticaria and switch them on.", "Such Termux und la boticaria und aktiviere sie.",
                 "Buscá Termux y la boticaria y sumalas a la tripulación.");
 

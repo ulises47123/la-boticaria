@@ -35,9 +35,9 @@ abstract class Motor {
         app = c.getApplicationContext();
     }
 
-    /** El motor que usa esta versión. El día que el bot venga dentro del APK, se elige acá. */
+    /** Desde la 2.0 el bot corre dentro de esta misma app (Termux viene adentro). */
     static Motor elegir(Context c) {
-        return new MotorTermux(c);
+        return new MotorInterno(c);
     }
 
     // ---------- lo propio de cada motor ----------
