@@ -100,12 +100,14 @@
 
         <!-- ===== Termux ===== -->
 
-        <!-- La terminal: ya no es la pantalla de inicio; se abre desde el panel (Avanzado). -->
+        <!-- La terminal: ya no es la pantalla de inicio; se abre desde el panel (Avanzado).
+             Queda singleTask como en Termux: como tiene la misma afinidad que la boticaria, se abre
+             encima del panel en la misma tarea y «volver» regresa al panel. -->
         <activity
             android:name=".app.TermuxActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation"
-            android:label="@string/application_name"
+            android:label="Avanzado · Terminal"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
