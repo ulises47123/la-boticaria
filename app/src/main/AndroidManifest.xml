@@ -39,52 +39,77 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
+    <!-- la boticaria: abrir WhatsApp desde la pantalla principal -->
+    <queries>
+        <package android:name="com.whatsapp" />
+    </queries>
+
     <application
         android:name=".app.TermuxApplication"
         android:allowBackup="false"
-        android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/application_name"
+        android:networkSecurityConfig="@xml/botica_red"
         android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="false"
         android:theme="@style/Theme.TermuxApp.DayNight.DarkActionBar"
         tools:targetApi="m">
 
+        <!-- ===== la boticaria (ar.laboticaria.app) ===== -->
+
+        <!-- La pantalla de inicio: encender, vincular WhatsApp, batería -->
         <activity
-            android:name=".app.TermuxActivity"
+            android:name="ar.laboticaria.app.PrincipalActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation"
             android:label="@string/application_name"
-            android:launchMode="singleTask"
-            android:resizeableActivity="true"
-            android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
-            tools:targetApi="n">
+            android:screenOrientation="portrait"
+            android:theme="@style/Tema"
+            android:windowSoftInputMode="stateHidden|adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
         </activity>
 
-        <activity-alias
-            android:name=".HomeActivity"
-            android:exported="true"
-            android:targetActivity=".app.TermuxActivity">
+        <!-- El panel de control (una página que viene dentro de la app) -->
+        <activity
+            android:name="ar.laboticaria.app.PanelActivity"
+            android:exported="false"
+            android:label="Panel de control"
+            android:theme="@style/Tema"
+            android:windowSoftInputMode="adjustResize" />
 
-            <!-- Launch activity automatically on boot on Android Things devices -->
+        <!-- Si el teléfono cerró el bot, lo vuelve a encender (cada 15 minutos y al prender el teléfono) -->
+        <service
+            android:name="ar.laboticaria.app.Vigilante"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Al prender el teléfono o al actualizar la app. Es otro receptor que el SystemEventReceiver
+             de Termux (que también escucha BOOT_COMPLETED): los dos reciben el aviso, no se pisan. -->
+        <receiver
+            android:name="ar.laboticaria.app.Arranque"
+            android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.IOT_LAUNCHER" />
-                <category android:name="android.intent.category.DEFAULT" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-        </activity-alias>
+        </receiver>
+
+        <!-- ===== Termux ===== -->
+
+        <!-- La terminal: ya no es la pantalla de inicio; se abre desde el panel (Avanzado). -->
+        <activity
+            android:name=".app.TermuxActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation"
+            android:label="@string/application_name"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
+            tools:targetApi="n" />
 
         <activity
             android:name=".shared.activities.ReportActivity"
