@@ -41,8 +41,9 @@ android {
     defaultConfig {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
-        versionCode 118
-        versionName "0.118.0"
+        // la boticaria 2.0 (basada en Termux 0.118.0). versionName tiene que ser semver (x.y.z).
+        versionCode 200
+        versionName "2.0.0"
 
         if (appVersionName) versionName = appVersionName
         validateVersionName(versionName)
@@ -166,6 +167,42 @@ dependencies {
     testImplementation "org.robolectric:robolectric:4.10"
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:1.1.5"
 }
+
+// ---------- la boticaria: el bot va dentro del APK ----------
+// Hace lo mismo que el paso 0/5 del viejo tools/compilar.sh: arma assets/bot.tgz con la carpeta
+// boticaria-bot/ (sin node_modules, datos ni pruebas) y assets/version.txt con una versión nueva en
+// cada compilación (la app la compara con la del bot instalado y, si cambió, lo reinstala sola).
+def carpetaBot = rootProject.file("boticaria-bot")
+def generadoBot = new File(buildDir, "generated/boticaria")
+def versionBot = "2.0.0-" + new Date().format("yyyyMMddHHmmss")
+
+def prepararVersionBot = tasks.register("prepararVersionBot") {
+    outputs.upToDateWhen { false }
+    doLast {
+        new File(generadoBot, "assets").mkdirs()
+        new File(generadoBot, "version").mkdirs()
+        new File(generadoBot, "assets/version.txt").text = versionBot + System.lineSeparator().replace("\r", "")
+        new File(generadoBot, "version/VERSION").text = versionBot + System.lineSeparator().replace("\r", "")
+        logger.quiet("Bot de la boticaria: versión " + versionBot)
+    }
+}
+
+def prepararBot = tasks.register("prepararBot", Tar) {
+    dependsOn prepararVersionBot
+    archiveFileName = "bot.tgz"
+    destinationDirectory = new File(generadoBot, "assets")
+    compression = Compression.GZIP
+    preserveFileTimestamps = true // con fecha 1970 el tar de Termux se queja
+    from(carpetaBot) {
+        exclude "node_modules/**", "package-lock.json", "VERSION", "**/economia.json", "**/clave.json",
+            "**/config.json", "**/*.log", "bot/prueba*", "bot/prueba/**"
+    }
+    from(new File(generadoBot, "version"))
+    filesMatching("**/*.sh") { permissions { unix("rwxr-xr-x") } }
+}
+
+android.sourceSets.main.assets.srcDir(new File(generadoBot, "assets"))
+tasks.named("preBuild").configure { dependsOn prepararBot }
 
 task versionName {
     doLast {

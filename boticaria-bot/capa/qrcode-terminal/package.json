@@ -1,0 +1,8 @@
+{
+  "name": "qrcode-terminal",
+  "version": "0.0.0-android",
+  "private": true,
+  "description": "Reemplazo para Android: no se dibuja ningún QR, se vincula con código (ver capa/plogme)",
+  "type": "module",
+  "main": "index.js"
+}

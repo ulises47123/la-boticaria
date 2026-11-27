@@ -1,0 +1,8 @@
+{
+  "name": "sharp",
+  "version": "0.0.0-android",
+  "private": true,
+  "description": "Envoltorio de sharp para Android: usa la versión WebAssembly y le agrega el dibujo de texto, que esa versión no trae",
+  "type": "module",
+  "main": "index.js"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "ffmpeg-static",
+  "version": "0.0.0-android",
+  "private": true,
+  "description": "Reemplazo para Android: en vez del ffmpeg de Windows usa el de Termux",
+  "type": "module",
+  "main": "index.js"
+}

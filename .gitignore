@@ -37,3 +37,9 @@ local.properties
 .swp
 ehthumbs.db
 Thumbs.db
+
+# la boticaria: dependencias del bot para probarlo en la PC (en el teléfono las instala npm)
+boticaria-bot/node_modules/
+boticaria-bot/VERSION
+# APKs copiados para instalar (se arman con gradlew)
+/apk/

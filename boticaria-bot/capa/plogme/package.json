@@ -1,0 +1,8 @@
+{
+  "name": "plogme",
+  "version": "0.0.0-android",
+  "private": true,
+  "description": "Envoltorio de la librería de WhatsApp: igual que la original, pero vincula con código y le cuenta el estado al guardián",
+  "type": "module",
+  "main": "index.js"
+}
