@@ -57,12 +57,28 @@ import static com.termux.shared.termux.TermuxConstants.TERMUX_STAGING_PREFIX_DIR
  * <p/>
  * (5.2) For every other zip entry, extract it into $STAGING_PREFIX and set execute permissions if necessary.
  */
-final class TermuxInstaller {
+public final class TermuxInstaller {
 
     private static final String LOG_TAG = "TermuxInstaller";
 
-    /** Performs bootstrap setup if necessary. */
-    static void setupBootstrapIfNeeded(final Activity activity, final Runnable whenDone) {
+    /**
+     * Fork «la boticaria»: si el bootstrap (el $PREFIX con bash, apt, etc.) ya está instalado.
+     * Mismo criterio que usa {@link #setupBootstrapIfNeeded(Activity, Runnable)} para no reinstalar.
+     * No toca el disco más que para mirar; se puede llamar desde cualquier hilo.
+     */
+    public static boolean isBootstrapInstalled() {
+        return FileUtils.directoryFileExists(TERMUX_PREFIX_DIR_PATH, true) &&
+            !TermuxFileUtils.isTermuxPrefixDirectoryEmpty();
+    }
+
+    /**
+     * Performs bootstrap setup if necessary.
+     *
+     * Fork «la boticaria»: ahora es público para que una Activity propia (no solo TermuxActivity)
+     * pueda instalar el bootstrap. Muestra un ProgressDialog sobre esa Activity y llama a
+     * {@code whenDone} en el hilo principal cuando termina (también si ya estaba instalado).
+     */
+    public static void setupBootstrapIfNeeded(final Activity activity, final Runnable whenDone) {
         String bootstrapErrorMessage;
         Error filesDirectoryAccessibleError;
 

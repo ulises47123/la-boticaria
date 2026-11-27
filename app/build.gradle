@@ -25,8 +25,6 @@ android {
     dependencies {
         implementation "androidx.annotation:annotation:1.9.0"
         implementation "androidx.core:core:1.13.1"
-        implementation "androidx.drawerlayout:drawerlayout:1.2.0"
-        implementation "androidx.preference:preference:1.2.1"
         implementation "androidx.viewpager:viewpager:1.0.0"
         implementation "com.google.android.material:material:1.12.0"
         implementation "com.google.guava:guava:24.1-jre"
@@ -52,7 +50,7 @@ android {
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
         manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
-        manifestPlaceholders.TERMUX_APP_NAME = "Termux"
+        manifestPlaceholders.TERMUX_APP_NAME = "la boticaria"
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
         manifestPlaceholders.TERMUX_FLOAT_APP_NAME = "Termux:Float"
@@ -77,12 +75,29 @@ android {
         }
     }
 
+    // Fork «la boticaria»: si local.properties dice dónde está la firma de la boticaria
+    // (boticaria.keystore=...), se firma con esa (alias laboticaria, clave android); si no, con
+    // la clave de prueba pública de Termux (testkey_untrusted.jks), solo para probar.
+    def propiedadesLocales = new Properties()
+    def archivoLocal = rootProject.file("local.properties")
+    if (archivoLocal.exists()) archivoLocal.withInputStream { propiedadesLocales.load(it) }
+    def rutaFirma = System.getenv("BOTICARIA_KEYSTORE") ?: propiedadesLocales.getProperty("boticaria.keystore")
+    def hayFirmaBoticaria = rutaFirma != null && file(rutaFirma).exists()
+
     signingConfigs {
         debug {
             storeFile file('testkey_untrusted.jks')
             keyAlias 'alias'
             storePassword 'xrj45yWGLbsO7W0v'
             keyPassword 'xrj45yWGLbsO7W0v'
+        }
+        if (hayFirmaBoticaria) {
+            boticaria {
+                storeFile file(rutaFirma)
+                keyAlias 'laboticaria'
+                storePassword 'android'
+                keyPassword 'android'
+            }
         }
     }
 
@@ -91,10 +106,11 @@ android {
             minifyEnabled true
             shrinkResources false // Reproducible builds
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hayFirmaBoticaria) signingConfig signingConfigs.boticaria
         }
 
         debug {
-            signingConfig signingConfigs.debug
+            signingConfig hayFirmaBoticaria ? signingConfigs.boticaria : signingConfigs.debug
         }
     }
 
@@ -132,10 +148,10 @@ android {
         variant.outputs.all { output ->
             if (variant.buildType.name == "debug") {
                 def abi = output.getFilter(com.android.build.OutputFile.ABI)
-                outputFileName = new File("termux-app_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "debug") + "_" + (abi ? abi : "universal") + ".apk")
+                outputFileName = new File("la-boticaria_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "debug") + "_" + (abi ? abi : "universal") + ".apk")
             } else if (variant.buildType.name == "release") {
                 def abi = output.getFilter(com.android.build.OutputFile.ABI)
-                outputFileName = new File("termux-app_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "release") + "_" + (abi ? abi : "universal") + ".apk")
+                outputFileName = new File("la-boticaria_" + (apkVersionTag ? apkVersionTag : project.ext.packageVariant + "-" + "release") + "_" + (abi ? abi : "universal") + ".apk")
             }
         }
     }
