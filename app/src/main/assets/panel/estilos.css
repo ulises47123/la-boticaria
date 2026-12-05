@@ -156,7 +156,7 @@ code.cmd {
 .campo { display: block; margin: 12px 0 0; }
 .campo > span { display: block; font-weight: 600; font-size: 15px; margin-bottom: 4px; }
 .campo > small { display: block; color: var(--suave); font-size: 13px; margin-top: 4px; }
-input[type=text], input[type=tel], input[type=number], input[type=time], input[type=search], select, textarea {
+input[type=text], input[type=tel], input[type=number], input[type=time], input[type=search], input[type=password], select, textarea {
   width: 100%; min-height: 48px; padding: 10px 12px;
   border: 1px solid var(--borde); border-radius: 10px;
   background: var(--tarjeta); outline: none;
@@ -553,6 +553,9 @@ body:has(.consola-dock) .avisos { bottom: 132px; } /* que los avisos no tapen lo
   color: var(--suave); background: var(--tarjeta-alta); border: 1px solid var(--borde);
 }
 .chip-estado.verde { color: var(--verde); border-color: rgba(180, 255, 57, .5); }
+/* con el chip a la derecha, el título entra entero en celulares angostos */
+.cabecera:has(.chip-estado:not(.oculto)) .titulos h1 { font-size: 16px; }
+@media (max-width: 420px) { .chip-estado { padding: 5px 7px; font-size: 10px; letter-spacing: .03em; } }
 .chip-estado.cian { color: var(--cian); border-color: rgba(0, 229, 255, .5); }
 .chip-estado.rosa { color: var(--rosa); border-color: rgba(255, 77, 225, .5); }
 .chip-estado.ambar { color: var(--ambar); border-color: rgba(255, 201, 77, .5); }

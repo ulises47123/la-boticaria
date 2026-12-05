@@ -1,24 +1,57 @@
-# la boticaria 2.1 (con Termux adentro)
+<p align="center">
+  <img src="docs/logo.png" width="150" alt="Logo de la boticaria">
+</p>
 
-Bot de WhatsApp que anda en el teléfono, sin PC, con un **panel de control** para configurarlo sin
-saber programar. Hecha por **ulises213**.
+<h1 align="center">la boticaria</h1>
 
-Desde la 2.0 es **una sola app**: la boticaria y [Termux](https://github.com/termux/termux-app)
-quedaron unidas en el mismo APK. La app trae adentro los programas básicos de Termux, instala y
-enciende el bot sola (sin abrir otra app, sin pegar comandos, sin «allow-external-apps») y tiene
-una terminal completa en el panel → **Avanzado → Terminal**.
+<p align="center">
+  Bot de WhatsApp que anda en el celular, sin PC, con un <b>panel de control</b> para configurarlo sin saber programar.<br>
+  Stickers, música, videos, juegos, una IA que contesta y comandos propios. Hecha por <b>ulises213</b>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ulises47123/la-boticaria/releases/latest/download/la-boticaria-universal.apk">
+    <img src="https://img.shields.io/badge/Descargar-APK%202.1-B4FF39?style=for-the-badge&logo=android&logoColor=0B1200&labelColor=0E1017" alt="Descargar APK" height="44">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ulises47123/la-boticaria/releases/latest">Todas las versiones</a> ·
+  <a href="#cómo-se-instala">Cómo se instala</a> ·
+  <a href="#qué-hace">Qué hace</a>
+</p>
+
+<p align="center">
+  <img src="docs/capturas/principal.jpg" width="240" alt="Pantalla principal">
+  <img src="docs/capturas/guia-2.jpg" width="240" alt="Guía de la primera vez">
+  <img src="docs/capturas/editor-previa.jpg" width="240" alt="Editor de comandos con vista previa">
+</p>
 
 ## Descargar
 
-La app está en **[Releases](../../releases/latest)**:
+El botón de arriba baja la versión **universal**, que anda en cualquier celular (125 MB). En
+[Releases](https://github.com/ulises47123/la-boticaria/releases/latest) también están:
 
-- `la-boticaria-2.1-universal.apk`: anda en cualquier celular. Si no sabés cuál bajar, bajá esta.
-- `la-boticaria-2.1-arm64.apk`: más liviana, para celulares de 64 bits (casi todos los nuevos).
-- `la-boticaria-2.1-arm32.apk`: para celulares viejos de 32 bits.
+| Archivo | Para qué celular |
+|---|---|
+| [`la-boticaria-universal.apk`](https://github.com/ulises47123/la-boticaria/releases/latest/download/la-boticaria-universal.apk) | Cualquiera. Si no sabés cuál bajar, bajá esta. |
+| [`la-boticaria-arm64.apk`](https://github.com/ulises47123/la-boticaria/releases/latest/download/la-boticaria-arm64.apk) | 64 bits (casi todos los nuevos). Más liviana: 39 MB. |
+| [`la-boticaria-arm32.apk`](https://github.com/ulises47123/la-boticaria/releases/latest/download/la-boticaria-arm32.apk) | Celulares viejos de 32 bits. |
 
-Si Android dice que no se puede instalar, casi siempre es una de estas tres cosas: hay un Termux
-oficial instalado (ver el aviso de abajo), el celular es de 32 bits y se bajó la arm64, o Play
-Protect la frenó («Más detalles → Instalar de todas formas»).
+Si Android dice que **no se puede instalar**, casi siempre es una de estas tres cosas: hay un
+Termux oficial instalado (ver el aviso de abajo), el celular es de 32 bits y se bajó la arm64, o
+Play Protect la frenó («Más detalles → Instalar de todas formas»).
+
+## Cómo se instala
+
+1. Bajá el APK y abrilo. Si el celular pregunta, dale permiso para instalar apps de esa fuente.
+2. Abrí **la boticaria**: la primera vez te muestra una guía cortita.
+3. Tocá **Instalar**. La app prepara todo sola (varios minutos con internet, una sola vez).
+4. Escribí tu número, tocá **Pedir código** y ponelo en WhatsApp → Dispositivos vinculados.
+5. Completá **Que no se apague**, así el celular no corta el bot.
+
+Es **una sola app**: la boticaria y [Termux](https://github.com/termux/termux-app) vienen unidas
+en el mismo APK. No hace falta abrir otra app ni pegar comandos.
 
 > **AVISO antes de instalar**
 >
@@ -27,8 +60,48 @@ Protect la frenó («Más detalles → Instalar de todas formas»).
 >    incluido el bot viejo y su sesión de WhatsApp. Si hay algo que guardar, copialo antes.
 > 2. Hay que **desinstalar la boticaria vieja** (`ar.laboticaria.app`, la 1.x): si no, quedan dos
 >    íconos y dos apps peleando por el mismo bot.
-> 3. Después de instalar la 2.0 hay que **volver a vincular WhatsApp** (la sesión vieja estaba dentro
+> 3. Después de instalar la 2.x hay que **volver a vincular WhatsApp** (la sesión vieja estaba dentro
 >    del Termux que se desinstaló).
+
+## Qué hace
+
+**En WhatsApp** (escribí `/ayuda` en cualquier chat para ver la lista):
+
+- **Stickers** con fotos, videos y textos (`/s`), y con sonido (`/sa`). Si el video tiene barras
+  negras, las recorta solo.
+- **Música y videos**: `/play` (busca la canción), `/youtube`, `/tiktok`, `/descargar` (Instagram
+  y otras páginas).
+- **Conversiones**: `/imagen` (sticker → imagen) y `/circular` (video → mensaje circular).
+- **IA con nombre propio**: `/mica` contesta lo que le preguntes, con tonos (`/mica enojada`,
+  `/mica loca`) y un límite de preguntas por día. El nombre se cambia desde el panel.
+- **Grupos**: `/kill` y `/admitir` para los administradores, y juegos con monedas.
+- **Imágenes**: `/bf` busca imágenes y GIF, `/foto` muestra la foto de perfil.
+- **Comandos propios**: respuestas, efectos para fotos e interacciones con GIF (`/abrazar @alguien`).
+
+**En la app y el panel de control:**
+
+<p align="center">
+  <img src="docs/capturas/panel.jpg" width="200" alt="Inicio del panel">
+  <img src="docs/capturas/editor-tipo.jpg" width="200" alt="Qué pasa cuando alguien usa el comando">
+  <img src="docs/capturas/presentacion.jpg" width="200" alt="Presentación del bot">
+  <img src="docs/capturas/consola.jpg" width="200" alt="Consola de Termux">
+</p>
+
+- Prender y apagar comandos, crear los tuyos con **vista previa del chat**, elegir grupos,
+  dueños y administradores.
+- **Presentación del bot**: su nombre y un saludo con imagen o GIF arriba de `/ayuda`.
+- **Exportar e importar** comandos, efectos y respuestas en un archivo `.boticaria`.
+- **Consola de Termux** para los que saben (Avanzado).
+
+<p align="center">
+  <img src="docs/capturas/menu.jpg" width="200" alt="Menú de la tuerca">
+  <img src="docs/capturas/colores.jpg" width="200" alt="Colores">
+  <img src="docs/capturas/guia-1.jpg" width="200" alt="Guía">
+</p>
+
+- **Colores**: 5 combinaciones hechas, 27 temas más (Dracula, Nord, Synthwave…) y todo
+  personalizable: fondo, detalles, letras, acabados y diseños.
+- Idiomas: español, inglés, alemán y pirata.
 
 ## Licencia
 
@@ -97,11 +170,3 @@ node capa/guardian.mjs --probar        # carga el bot sin conectarse
 cd bot && node prueba.js               # stickers, /bf, formato
 cd bot && node prueba-panel.js         # permisos, /bot, comandos propios, respuestas, interacciones
 ```
-
-## Pasos del usuario en el teléfono
-
-1. Desinstalar el Termux oficial y la boticaria vieja (ver el aviso de arriba).
-2. Instalar el APK de [Releases](../../releases/latest), abrir **la boticaria** y tocar **Instalar**. Primero sale
-   un cartel con los programas básicos (menos de un minuto) y después la barrita del bot (la primera
-   vez, varios minutos con internet). Cuando termina, el bot se enciende solo.
-3. Vincular WhatsApp con el código, como siempre, y completar «Que no se apague».
