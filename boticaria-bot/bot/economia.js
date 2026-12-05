@@ -111,6 +111,13 @@ function cuenta(grupo, persona) {
   return (g[persona] ||= { mano: 0, banco: 0, esperas: {} })
 }
 
+// Huella de las cuentas del grupo que tienen algo (monedas o esperas). Las cuentas vacías que se crean
+// al consultar no entran: así una consulta no reescribe el archivo, y si cambia algo de verdad, sí.
+function huellaDelGrupo(grupo) {
+  const g = cargar()[grupo] || {}
+  return JSON.stringify(Object.entries(g).filter(([, c]) => c.mano || c.banco || Object.keys(c.esperas || {}).length))
+}
+
 function faltaPara(c, cosa, ahora) {
   return Math.max(0, (c.esperas[cosa] || 0) + REGLAS[cosa].espera - ahora)
 }
@@ -164,8 +171,10 @@ export function economia(texto, { grupo, autor, mencionado = '', ahora = Date.no
   const args = pedido.args.filter((a) => !a.startsWith('@'))
   const yo = cuenta(grupo, autor)
   const menciones = new Set()
+  const antes = huellaDelGrupo(grupo)
   const listo = (cabecera, ...renglones) => {
-    guardar()
+    // todo cambio de monedas o de esperas termina en listo(); si no cambió nada, no se reescribe el archivo
+    if (huellaDelGrupo(grupo) !== antes) guardar()
     return { text: respuesta(cabecera, ...renglones), mentions: [...menciones] }
   }
   const nombrar = (jid) => {

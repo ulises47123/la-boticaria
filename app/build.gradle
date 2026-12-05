@@ -42,8 +42,8 @@ android {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
         // la boticaria 2.0 (basada en Termux 0.118.0). versionName tiene que ser semver (x.y.z).
-        versionCode 200
-        versionName "2.0.0"
+        versionCode 210
+        versionName "2.1.0"
 
         if (appVersionName) versionName = appVersionName
         validateVersionName(versionName)

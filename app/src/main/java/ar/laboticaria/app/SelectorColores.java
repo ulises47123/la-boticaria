@@ -1,7 +1,7 @@
 package ar.laboticaria.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -12,10 +12,13 @@ import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -26,14 +29,21 @@ import android.widget.Toast;
 import static ar.laboticaria.app.Idioma.t;
 
 /**
- * La ventana de temas: 3 colores (fondo, detalles, letras), cada uno con una rueda de color y
- * barritas de brillo, tono y saturación; 4 combinaciones hechas (y muchas más con «Máx», agrupadas
- * en oscuras, claras y neón/retro) y 4 cuadritos para guardar las propias.
+ * La ventana de temas: arriba una vista previa fija; después las combinaciones hechas y las propias
+ * (cuadritos); y abajo, desplegable, la personalización de cada parte (rueda, barritas, acabados y
+ * diseño del fondo). Al final, la imagen de arriba y los botones Cancelar y Aplicar.
  */
 final class SelectorColores {
     private final Activity a;
     private final Runnable alAplicar, elegirLogo, logoOriginal;
     private final float densidad;
+
+    /** Colores de la ventana: los del tema en uso, o los neón si no hay tema. */
+    private Tema.Paleta pal;
+    /** El color de detalles que se está editando: tiñe las barritas, los chips, el botón Aplicar y el borde de la hecha elegida. */
+    private int detalleActual;
+    private int tintado; // último color de detalles con el que se tiñeron las barritas
+    private SeekBar[] barritas;
 
     /** Los colores que se están editando, en HSV: [parte][tono, saturación, brillo]. */
     private final float[][] hsv = new float[4][3];
@@ -54,17 +64,23 @@ final class SelectorColores {
     private Rueda rueda;
     private SeekBar barraBrillo, barraTono, barraSaturacion, barraBorde;
     private final TextView[] pestanas = new TextView[4];
-    private LinearLayout muestra, muestraTarjeta;
-    private TextView muestraTitulo, muestraTexto, muestraBoton, avisoContraste;
+    private String[] nombresPartes;
+    private final Muestra[] muestrasHechas = new Muestra[Tema.PREDETERMINADOS.length];
+    private final View[] tarjetasHechas = new View[Tema.PREDETERMINADOS.length];
+    private final TextView[] nombresHechas = new TextView[Tema.PREDETERMINADOS.length];
+    // «Máx»: los temas de más (Tema.MAS), agrupados; se arman la primera vez que se abren
+    private final java.util.ArrayList<Muestra> muestrasMas = new java.util.ArrayList<>();
+    private final java.util.ArrayList<View> tarjetasMas = new java.util.ArrayList<>();
+    private final java.util.ArrayList<TextView> nombresMas = new java.util.ArrayList<>();
+    private LinearLayout seccionMas;
+    private TextView botonMas;
+    private boolean masAbierto;
+    private LinearLayout muestra, muestraTarjeta, seccionPersonalizar;
+    private TextView muestraTitulo, muestraTexto, muestraBoton, avisoContraste, flechaPersonalizar;
+    private Button botonAplicar;
+    private boolean personalizarAbierto;
     private final View[] cuadritosPropios = new View[Tema.CUADRITOS_PROPIOS];
     private boolean moviendo; // las barritas se están acomodando desde el código
-
-    // combinaciones hechas: las de siempre y las de «Máx» (se arman la primera vez que se abre)
-    private final java.util.ArrayList<Muestra> muestrasHechas = new java.util.ArrayList<>();
-    private ScrollView desliza;
-    private TextView botonMas;
-    private LinearLayout seccionMas;
-    private boolean masAbierto;
 
     SelectorColores(Activity a, Runnable alAplicar, Runnable elegirLogo, Runnable logoOriginal) {
         this.a = a;
@@ -76,20 +92,232 @@ final class SelectorColores {
 
     void mostrar() {
         Tema.Colores actual = Tema.elegido(a);
+        pal = paleta();
         cargar(actual != null ? actual : Tema.PREDETERMINADOS[0]);
-        muestrasHechas.clear();
-        masAbierto = false;
+        // se despliega sola si el tema no es una de las hechas (así se ve lo que se está personalizando)
+        personalizarAbierto = actual != null && !esPreset(actual);
+
+        final Dialog ventana = new Dialog(a);
+        ventana.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout raiz = new LinearLayout(a);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        TextView titulo = new TextView(a);
+        titulo.setText(t("Colores"));
+        titulo.setTextSize(20);
+        titulo.setTextColor(pal.texto);
+        titulo.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        titulo.setPadding(dp(4), 0, 0, dp(10));
+        raiz.addView(titulo);
+
+        // la vista previa queda fija arriba, fuera de lo que se desplaza
+        raiz.addView(armarVistaPrevia(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout caja = new LinearLayout(a);
         caja.setOrientation(LinearLayout.VERTICAL);
-        caja.setPadding(dp(20), dp(8), dp(20), dp(8));
+        caja.setPadding(0, dp(4), dp(6), dp(8));
+        ScrollView desliza = new ScrollView(a);
+        desliza.addView(caja);
+        raiz.addView(desliza, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        caja.addView(texto(t("Elegí el color de cada parte: tocá Fondo, Detalles o Letras y movelo con la rueda o las barritas."), 14, false));
+        caja.addView(texto(t("Tocá una combinación para probarla. Abajo podés personalizar cada parte."), 13, false));
 
-        // Las 3 partes
-        LinearLayout filaPartes = new LinearLayout(a);
-        filaPartes.setOrientation(LinearLayout.HORIZONTAL);
+        // 1. Las combinaciones hechas: lo más fácil, primero
+        caja.addView(subtitulo(t("Combinaciones hechas")));
+        LinearLayout filaHechas = fila();
+        for (int i = 0; i < Tema.PREDETERMINADOS.length; i++) {
+            final Tema.Colores c = Tema.PREDETERMINADOS[i];
+            final String nombre = t(Tema.NOMBRES_PREDETERMINADOS[i]);
+            LinearLayout columna = new LinearLayout(a);
+            columna.setOrientation(LinearLayout.VERTICAL);
+            columna.setGravity(Gravity.CENTER_HORIZONTAL);
+            Muestra m = new Muestra(c);
+            View v = new View(a);
+            v.setBackground(m);
+            v.setContentDescription(nombre);
+            v.setOnClickListener(x -> {
+                cargar(c);
+                refrescar();
+            });
+            columna.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+            TextView etiqueta = new TextView(a);
+            etiqueta.setText(nombre);
+            etiqueta.setTextSize(12);
+            etiqueta.setGravity(Gravity.CENTER);
+            etiqueta.setSingleLine(true);
+            etiqueta.setEllipsize(TextUtils.TruncateAt.END);
+            etiqueta.setPadding(0, dp(4), 0, 0);
+            columna.addView(etiqueta, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            filaHechas.addView(columna, lpColumna());
+            muestrasHechas[i] = m;
+            tarjetasHechas[i] = v;
+            nombresHechas[i] = etiqueta;
+        }
+        caja.addView(filaHechas);
+
+        // «Máx»: muchos temas más (oscuros, claros, neón y retro), plegados
+        botonMas = new TextView(a);
+        botonMas.setGravity(Gravity.CENTER);
+        botonMas.setTextSize(14);
+        botonMas.setTextColor(pal.texto);
+        botonMas.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        botonMas.setMinHeight(dp(44));
+        botonMas.setPadding(dp(12), dp(8), dp(12), dp(8));
+        botonMas.setBackground(Tema.forma(pal.fondo, pal.borde, 12, a));
+        botonMas.setOnClickListener(v -> {
+            masAbierto = !masAbierto;
+            pintarMas();
+        });
+        LinearLayout.LayoutParams lpMas = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpMas.setMargins(dp(3), dp(10), dp(3), 0);
+        caja.addView(botonMas, lpMas);
+        seccionMas = new LinearLayout(a);
+        seccionMas.setOrientation(LinearLayout.VERTICAL);
+        caja.addView(seccionMas);
+        // si el tema puesto es uno de «Máx», se ve abierto
+        if (actual != null) for (Tema.Colores[] grupo : Tema.MAS) for (Tema.Colores x : grupo) if (parecidos(actual, x)) masAbierto = true;
+        pintarMas();
+
+        // 2. Tus combinaciones: cuadritos para guardar las propias
+        caja.addView(subtitulo(t("Tus combinaciones")));
+        LinearLayout filaPropias = fila();
+        for (int i = 0; i < Tema.CUADRITOS_PROPIOS; i++) {
+            View v = new View(a);
+            filaPropias.addView(v, lpCuadrito());
+            cuadritosPropios[i] = v;
+        }
+        caja.addView(filaPropias);
+        caja.addView(texto(t("Tocá un cuadrito vacío para guardar ahí los colores que estás viendo. Dejalo apretado para cambiarlo o borrarlo."), 13, false));
+        pintarPropios();
+
+        // 3. Personalizar: un encabezado que se despliega y cierra
+        LinearLayout encabezado = new LinearLayout(a);
+        encabezado.setOrientation(LinearLayout.HORIZONTAL);
+        encabezado.setGravity(Gravity.CENTER_VERTICAL);
+        encabezado.setPadding(dp(14), dp(12), dp(14), dp(12));
+        encabezado.setBackground(Tema.forma(pal.fondo, pal.borde, 12, a));
+        TextView tituloPersonalizar = new TextView(a);
+        tituloPersonalizar.setText(t("Personalizar"));
+        tituloPersonalizar.setTextSize(16);
+        tituloPersonalizar.setTextColor(pal.texto);
+        tituloPersonalizar.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        encabezado.addView(tituloPersonalizar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        flechaPersonalizar = new TextView(a);
+        flechaPersonalizar.setTextSize(16);
+        flechaPersonalizar.setTextColor(pal.suave);
+        encabezado.addView(flechaPersonalizar);
+        encabezado.setOnClickListener(v -> alternarPersonalizar());
+        LinearLayout.LayoutParams lpEncabezado = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpEncabezado.topMargin = dp(18);
+        caja.addView(encabezado, lpEncabezado);
+
+        seccionPersonalizar = new LinearLayout(a);
+        seccionPersonalizar.setOrientation(LinearLayout.VERTICAL);
+        caja.addView(seccionPersonalizar);
+        armarPersonalizar(seccionPersonalizar);
+        pintarPersonalizar();
+
+        // 4. La imagen de arriba
+        caja.addView(subtitulo(t("Imagen de arriba")));
+        LinearLayout filaLogo = fila();
+        filaLogo.addView(botonForma(t("Cambiar imagen"), pal.fondo, pal.borde, pal.texto, 12, elegirLogo), lpFila());
+        filaLogo.addView(botonForma(t("Volver a la original"), pal.fondo, pal.borde, pal.texto, 12, logoOriginal), lpFila());
+        caja.addView(filaLogo);
+        // grosor del borde de la foto (el color es siempre el de los detalles)
+        final TextView etiquetaBorde = etiqueta(t("Grosor del borde: {0}", Tema.grosorBorde(a)));
+        caja.addView(etiquetaBorde);
+        barraBorde = new SeekBar(a);
+        barraBorde.setMax(100);
+        barraBorde.setProgress(Tema.grosorBorde(a));
+        barraBorde.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int valor, boolean delUsuario) {
+                etiquetaBorde.setText(t("Grosor del borde: {0}", valor));
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+            }
+        });
+        caja.addView(barraBorde, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
+
+        // 5. Abajo, fuera del desplazamiento: Cancelar y Aplicar
+        LinearLayout abajo = fila();
+        abajo.setGravity(Gravity.CENTER_VERTICAL);
+        abajo.setPadding(0, dp(12), 0, 0);
+        abajo.addView(botonForma(t("Cancelar"), Color.TRANSPARENT, 0, pal.suave, 12, ventana::dismiss), lpFila());
+        botonAplicar = botonForma(t("Aplicar"), 0xFF2F8F57, 0, 0xFF111111, 12, () -> {
+            Tema.Colores elegidos = colores();
+            // la combinación original sin tocar = sin tema (así sigue el modo oscuro del sistema)
+            Tema.elegir(a, mismos(elegidos, Tema.PREDETERMINADOS[0]) ? null : elegidos);
+            Tema.guardarGrosorBorde(a, barraBorde.getProgress());
+            alAplicar.run();
+            ventana.dismiss();
+        });
+        abajo.addView(botonAplicar, lpFila());
+        raiz.addView(abajo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // la ventana: tarjeta redondeada con borde, casi toda la pantalla de alto y ancho menos 16 dp de margen
+        Window w = ventana.getWindow();
+        w.setBackgroundDrawable(Tema.forma(pal.tarjeta, pal.borde, 20, a));
+        DisplayMetrics m = a.getResources().getDisplayMetrics();
+        w.setLayout(m.widthPixels - dp(32), (int) (m.heightPixels * 0.9f));
+        ventana.setContentView(raiz);
+
+        barritas = new SeekBar[]{barraBrillo, barraTono, barraSaturacion, barraBorde};
+        elegirParte(0);
+        ventana.show();
+    }
+
+    // ---------- armado de la pantalla ----------
+
+    /** Mini pantalla con el fondo, el nombre, una línea de texto y un botón: se actualiza sola al mover los colores. */
+    private View armarVistaPrevia() {
+        LinearLayout marco = new LinearLayout(a);
+        marco.setOrientation(LinearLayout.VERTICAL);
+        marco.setPadding(dp(8), dp(8), dp(8), dp(8));
+        marco.setBackground(Tema.forma(pal.fondo, pal.borde, 16, a));
+
+        muestra = new LinearLayout(a);
+        muestra.setOrientation(LinearLayout.VERTICAL);
+        muestra.setPadding(dp(10), dp(10), dp(10), dp(10));
+        marco.addView(muestra, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        muestraTarjeta = new LinearLayout(a);
+        muestraTarjeta.setOrientation(LinearLayout.VERTICAL);
+        muestraTarjeta.setPadding(dp(12), dp(10), dp(12), dp(12));
+        muestra.addView(muestraTarjeta);
+        muestraTitulo = texto("la boticaria", 16, true);
+        muestraTarjeta.addView(muestraTitulo);
+        muestraTexto = texto(t("Así se ve"), 13, false);
+        muestraTarjeta.addView(muestraTexto);
+        muestraBoton = new TextView(a);
+        muestraBoton.setText(t("Botón"));
+        muestraBoton.setGravity(Gravity.CENTER);
+        muestraBoton.setTextSize(15);
+        muestraBoton.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        muestraBoton.setPadding(0, dp(10), 0, dp(10));
+        LinearLayout.LayoutParams lpBoton = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpBoton.topMargin = dp(8);
+        muestraTarjeta.addView(muestraBoton, lpBoton);
+
+        avisoContraste = texto(t("Las letras casi no se ven sobre el fondo."), 13, true);
+        avisoContraste.setTextColor(pal.rojo);
+        marco.addView(avisoContraste);
+        return marco;
+    }
+
+    /** Todo lo que se despliega: partes, rueda, barritas, acabado y diseño del fondo. */
+    private void armarPersonalizar(LinearLayout s) {
+        // las 4 partes, en partes iguales y sin cortarse
+        LinearLayout filaPartes = fila();
         String[] nombres = {t("Fondo"), t("Detalles"), t("Letras"), t("Diseño")};
+        nombresPartes = nombres;
         for (int i = 0; i < 4; i++) {
             final int cual = i;
             TextView p = new TextView(a);
@@ -97,78 +325,63 @@ final class SelectorColores {
             p.setGravity(Gravity.CENTER);
             p.setTextSize(13);
             p.setSingleLine(true);
-            p.setPadding(dp(4), dp(10), dp(4), dp(10));
+            p.setEllipsize(TextUtils.TruncateAt.END);
+            p.setMinHeight(dp(44));
+            p.setPadding(dp(2), 0, dp(2), 0);
             p.setOnClickListener(v -> elegirParte(cual));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(3), dp(10), dp(3), 0);
+            lp.setMargins(dp(3), dp(4), dp(3), 0);
             filaPartes.addView(p, lp);
             pestanas[i] = p;
         }
-        caja.addView(filaPartes);
+        s.addView(filaPartes);
 
-        // Rueda
+        // rueda chica, centrada
         rueda = new Rueda(a);
-        LinearLayout.LayoutParams lpRueda = new LinearLayout.LayoutParams(dp(220), dp(220));
+        LinearLayout.LayoutParams lpRueda = new LinearLayout.LayoutParams(dp(200), dp(200));
         lpRueda.gravity = Gravity.CENTER_HORIZONTAL;
         lpRueda.topMargin = dp(12);
-        caja.addView(rueda, lpRueda);
+        s.addView(rueda, lpRueda);
 
-        // Barritas
-        barraBrillo = barra(caja, t("Brillo"), 100);
-        barraTono = barra(caja, t("Tono"), 360);
-        barraSaturacion = barra(caja, t("Saturación"), 100);
+        barraBrillo = barra(s, t("Brillo"), 100);
+        barraTono = barra(s, t("Tono"), 360);
+        barraSaturacion = barra(s, t("Saturación"), 100);
 
-        // Acabado de la parte elegida: uno solo (o ninguno = normal)
+        // acabado de la parte elegida: uno solo (o ninguno = normal)
         seccionAcabado = new LinearLayout(a);
         seccionAcabado.setOrientation(LinearLayout.VERTICAL);
-        caja.addView(seccionAcabado);
-        TextView etiquetaAcabado = texto(t("Acabado"), 13, true);
-        etiquetaAcabado.setPadding(0, dp(10), 0, 0);
-        seccionAcabado.addView(etiquetaAcabado);
+        s.addView(seccionAcabado);
+        seccionAcabado.addView(etiqueta(t("Acabado")));
         LinearLayout filaAcabados = null;
         for (int i = 0; i < Acabado.CODIGOS.length; i++) {
             if (i % 3 == 0) {
-                filaAcabados = new LinearLayout(a);
+                filaAcabados = fila();
                 seccionAcabado.addView(filaAcabados);
             }
             final String codigo = Acabado.CODIGOS[i];
-            TextView chip = new TextView(a);
-            chip.setText(t(Acabado.NOMBRES[i]));
-            chip.setGravity(Gravity.CENTER);
-            chip.setTextSize(13);
-            chip.setPadding(dp(4), dp(8), dp(4), dp(8));
-            chip.setOnClickListener(v -> {
+            TextView chip = chip(t(Acabado.NOMBRES[i]), () -> {
                 acabados[parte] = codigo;
                 refrescar();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(3), dp(6), dp(3), 0);
-            filaAcabados.addView(chip, lp);
+            filaAcabados.addView(chip, lpFila());
             chipsAcabado[i] = chip;
         }
 
-        // Diseño del fondo (usa el color «Diseño» como secundario)
-        caja.addView(subtitulo(t("Diseño del fondo")));
-        caja.addView(texto(t("El color del diseño se elige en la pestaña «Diseño», arriba."), 13, false));
+        // diseño del fondo (usa el color «Diseño» como secundario)
+        s.addView(etiqueta(t("Diseño del fondo")));
+        s.addView(texto(t("El color del diseño se elige en la pestaña «Diseño», arriba."), 13, false));
         LinearLayout filaDisenos = null;
         for (int i = 0; i < Diseno.CODIGOS.length; i++) {
             if (i % 3 == 0) {
-                filaDisenos = new LinearLayout(a);
-                caja.addView(filaDisenos);
+                filaDisenos = fila();
+                s.addView(filaDisenos);
             }
             final String codigo = Diseno.CODIGOS[i];
-            TextView chip = new TextView(a);
-            chip.setText(t(Diseno.NOMBRES[i]));
-            chip.setGravity(Gravity.CENTER);
-            chip.setTextSize(13);
-            chip.setPadding(dp(4), dp(8), dp(4), dp(8));
-            chip.setOnClickListener(v -> {
+            TextView chip = chip(t(Diseno.NOMBRES[i]), () -> {
                 diseno = codigo;
                 refrescar();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(3), dp(6), dp(3), 0);
-            filaDisenos.addView(chip, lp);
+            filaDisenos.addView(chip, lpFila());
             chipsDiseno[i] = chip;
         }
         // rayas: rueda para elegir de dónde vienen
@@ -176,9 +389,10 @@ final class SelectorColores {
         LinearLayout.LayoutParams lpDireccion = new LinearLayout.LayoutParams(dp(130), dp(130));
         lpDireccion.gravity = Gravity.CENTER_HORIZONTAL;
         lpDireccion.topMargin = dp(10);
-        caja.addView(direccion, lpDireccion);
+        s.addView(direccion, lpDireccion);
         // gato y calicó: la semilla
         filaSemilla = new LinearLayout(a);
+        filaSemilla.setOrientation(LinearLayout.HORIZONTAL);
         filaSemilla.setGravity(Gravity.CENTER_VERTICAL);
         filaSemilla.setPadding(0, dp(8), 0, 0);
         TextView etiquetaSemilla = texto(t("Semilla"), 14, true);
@@ -187,6 +401,11 @@ final class SelectorColores {
         campoSemilla = new android.widget.EditText(a);
         campoSemilla.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         campoSemilla.setSingleLine(true);
+        campoSemilla.setTextColor(pal.texto);
+        campoSemilla.setTextSize(14);
+        campoSemilla.setMinHeight(dp(44));
+        campoSemilla.setPadding(dp(10), 0, dp(10), 0);
+        campoSemilla.setBackground(Tema.forma(pal.fondo, pal.borde, 10, a));
         campoSemilla.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)});
         campoSemilla.addTextChangedListener(new android.text.TextWatcher() {
             @Override
@@ -211,138 +430,100 @@ final class SelectorColores {
             }
         });
         filaSemilla.addView(campoSemilla, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        filaSemilla.addView(botonChico("🎲", () -> {
+        LinearLayout.LayoutParams lpDado = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpDado.leftMargin = dp(6);
+        filaSemilla.addView(botonForma("🎲", pal.fondo, pal.borde, pal.texto, 10, () -> {
             semilla = 1 + (long) (Math.random() * 999999999L);
             refrescar();
-        }));
-        caja.addView(filaSemilla);
+        }), lpDado);
+        s.addView(filaSemilla);
+    }
 
-        // Muestra de cómo queda
-        muestra = new LinearLayout(a);
-        muestra.setOrientation(LinearLayout.VERTICAL);
-        muestra.setPadding(dp(12), dp(12), dp(12), dp(12));
-        LinearLayout.LayoutParams lpMuestra = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpMuestra.topMargin = dp(14);
-        caja.addView(muestra, lpMuestra);
-        muestraTarjeta = new LinearLayout(a);
-        muestraTarjeta.setOrientation(LinearLayout.VERTICAL);
-        muestraTarjeta.setPadding(dp(12), dp(10), dp(12), dp(12));
-        muestra.addView(muestraTarjeta);
-        muestraTitulo = texto(t("Así se ve"), 16, true);
-        muestraTarjeta.addView(muestraTitulo);
-        muestraTexto = texto("la boticaria", 13, false);
-        muestraTarjeta.addView(muestraTexto);
-        muestraBoton = new TextView(a);
-        muestraBoton.setText(t("Botón"));
-        muestraBoton.setGravity(Gravity.CENTER);
-        muestraBoton.setTextSize(15);
-        muestraBoton.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        muestraBoton.setPadding(0, dp(10), 0, dp(10));
-        LinearLayout.LayoutParams lpBoton = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpBoton.topMargin = dp(8);
-        muestraTarjeta.addView(muestraBoton, lpBoton);
-        avisoContraste = texto(t("Las letras casi no se ven sobre el fondo."), 13, true);
-        avisoContraste.setTextColor(0xFFB3261E);
-        caja.addView(avisoContraste);
-
-        // Las combinaciones hechas: 4 a la vista y «Máx» despliega muchas más
-        caja.addView(subtitulo(t("Combinaciones hechas")));
-        LinearLayout filaHechas = new LinearLayout(a);
-        for (int i = 0; i < Tema.PREDETERMINADOS.length; i++) {
-            filaHechas.addView(hecha(Tema.PREDETERMINADOS[i], t(Tema.NOMBRES_PREDETERMINADOS[i])), lpHecha());
-        }
-        caja.addView(filaHechas);
-        botonMas = new TextView(a);
-        botonMas.setGravity(Gravity.CENTER);
-        botonMas.setTextSize(15);
-        botonMas.setTextColor(Color.WHITE);
-        botonMas.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        botonMas.setPadding(dp(12), dp(10), dp(12), dp(10));
-        GradientDrawable arcoiris = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFF6A1B9A, 0xFFAD1457, 0xFF1565C0, 0xFF00695C});
-        arcoiris.setCornerRadius(dp(18));
-        botonMas.setBackground(arcoiris);
-        botonMas.setText(textoMax());
-        botonMas.setOnClickListener(v -> {
-            rebotar(botonMas);
-            if (masAbierto) cerrarMas(false);
-            else abrirMas(true);
-        });
-        LinearLayout.LayoutParams lpMas = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpMas.setMargins(dp(4), dp(10), dp(4), 0);
-        caja.addView(botonMas, lpMas);
-        seccionMas = new LinearLayout(a);
-        seccionMas.setOrientation(LinearLayout.VERTICAL);
-        seccionMas.setVisibility(View.GONE);
-        caja.addView(seccionMas);
-        // si el tema puesto es uno de «Máx», se abre directamente
-        if (actual != null) {
-            for (Tema.Colores[] grupo : Tema.MAS) for (Tema.Colores x : grupo) if (parecidos(actual, x)) masAbierto = true;
-            if (masAbierto) abrirMas(false);
-        }
-
-        caja.addView(subtitulo(t("Tus combinaciones")));
-        LinearLayout filaPropias = new LinearLayout(a);
-        for (int i = 0; i < Tema.CUADRITOS_PROPIOS; i++) {
-            View v = new View(a);
-            filaPropias.addView(v, lpCuadrito());
-            cuadritosPropios[i] = v;
-        }
-        caja.addView(filaPropias);
-        caja.addView(texto(t("Tocá un cuadrito vacío para guardar ahí los colores que estás viendo. Dejalo apretado para cambiarlo o borrarlo."), 13, false));
-        pintarPropios();
-
-        // La imagen de arriba
-        caja.addView(subtitulo(t("Imagen de arriba")));
-        LinearLayout filaLogo = new LinearLayout(a);
-        filaLogo.addView(botonChico(t("Cambiar imagen"), elegirLogo), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        filaLogo.addView(botonChico(t("Volver a la original"), logoOriginal), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        caja.addView(filaLogo);
-        // grosor del borde de la foto (el color es siempre el de los detalles)
-        final TextView etiquetaBorde = texto(t("Grosor del borde: {0}", Tema.grosorBorde(a)), 13, true);
-        etiquetaBorde.setPadding(0, dp(10), 0, 0);
-        caja.addView(etiquetaBorde);
-        barraBorde = new SeekBar(a);
-        barraBorde.setMax(100);
-        barraBorde.setProgress(Tema.grosorBorde(a));
-        barraBorde.setProgressTintList(ColorStateList.valueOf(0xFF2F8F57));
-        barraBorde.setThumbTintList(ColorStateList.valueOf(0xFF2F8F57));
-        barraBorde.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar s, int valor, boolean delUsuario) {
-                etiquetaBorde.setText(t("Grosor del borde: {0}", valor));
+    /** Abre o cierra «Máx»; la primera vez arma las tarjetas (5 por fila, con su nombre). */
+    private void pintarMas() {
+        if (masAbierto && seccionMas.getChildCount() == 0) {
+            for (int g = 0; g < Tema.MAS.length; g++) {
+                seccionMas.addView(subtitulo(t(Tema.GRUPOS_MAS[g])));
+                LinearLayout filaMas = null;
+                for (int i = 0; i < Tema.MAS[g].length; i++) {
+                    if (i % 5 == 0) {
+                        filaMas = fila();
+                        seccionMas.addView(filaMas);
+                    }
+                    final Tema.Colores c = Tema.MAS[g][i];
+                    final String nombre = Tema.NOMBRES_MAS[g][i];
+                    LinearLayout columna = new LinearLayout(a);
+                    columna.setOrientation(LinearLayout.VERTICAL);
+                    columna.setGravity(Gravity.CENTER_HORIZONTAL);
+                    Muestra m = new Muestra(c);
+                    View v = new View(a);
+                    v.setBackground(m);
+                    v.setContentDescription(nombre);
+                    v.setOnClickListener(x -> {
+                        cargar(c);
+                        refrescar();
+                    });
+                    columna.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+                    TextView etiqueta = new TextView(a);
+                    etiqueta.setText(nombre);
+                    etiqueta.setTextSize(11);
+                    etiqueta.setGravity(Gravity.CENTER);
+                    etiqueta.setMaxLines(2);
+                    etiqueta.setEllipsize(TextUtils.TruncateAt.END);
+                    etiqueta.setPadding(0, dp(4), 0, 0);
+                    columna.addView(etiqueta, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    filaMas.addView(columna, lpColumna());
+                    muestrasMas.add(m);
+                    tarjetasMas.add(v);
+                    nombresMas.add(etiqueta);
+                }
+                // la última fila de cada grupo, completa con lugares vacíos para que no se estiren
+                for (int i = Tema.MAS[g].length % 5; i > 0 && i < 5; i++) filaMas.addView(new View(a), lpColumna());
             }
+            if (rueda != null) refrescar();
+        }
+        seccionMas.setVisibility(masAbierto ? View.VISIBLE : View.GONE);
+        int total = 0;
+        for (Tema.Colores[] grupo : Tema.MAS) total += grupo.length;
+        botonMas.setText(masAbierto ? t("Menos") + "  ▴" : t("Máx") + "  ·  " + t("{0} temas más", total) + "  ▾");
+    }
 
-            @Override
-            public void onStartTrackingTouch(SeekBar s) {
-            }
+    /** Mismo tema, aunque los colores hayan cambiado un poquito al pasar por la rueda (HSV). */
+    private static boolean parecidos(Tema.Colores x, Tema.Colores y) {
+        return cerca(x.fondo, y.fondo) && cerca(x.detalle, y.detalle) && cerca(x.letras, y.letras)
+                && java.util.Arrays.equals(x.acabados, y.acabados) && x.diseno.equals(y.diseno);
+    }
 
-            @Override
-            public void onStopTrackingTouch(SeekBar s) {
-            }
-        });
-        caja.addView(barraBorde, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
+    private static boolean cerca(int a, int b) {
+        return Math.abs(Color.red(a) - Color.red(b)) <= 2 && Math.abs(Color.green(a) - Color.green(b)) <= 2
+                && Math.abs(Color.blue(a) - Color.blue(b)) <= 2;
+    }
 
-        desliza = new ScrollView(a);
-        desliza.addView(caja);
+    private void alternarPersonalizar() {
+        personalizarAbierto = !personalizarAbierto;
+        pintarPersonalizar();
+    }
 
-        new AlertDialog.Builder(a)
-                .setTitle(t("Temas de colores"))
-                .setView(desliza)
-                .setPositiveButton(t("Aplicar"), (d, w) -> {
-                    Tema.Colores elegidos = colores();
-                    // la combinación original sin tocar = sin tema (así sigue el modo oscuro del sistema)
-                    Tema.elegir(a, mismos(elegidos, Tema.PREDETERMINADOS[0]) ? null : elegidos);
-                    Tema.guardarGrosorBorde(a, barraBorde.getProgress());
-                    alAplicar.run();
-                })
-                .setNegativeButton(t("Cancelar"), null)
-                .show();
-
-        elegirParte(0);
+    private void pintarPersonalizar() {
+        seccionPersonalizar.setVisibility(personalizarAbierto ? View.VISIBLE : View.GONE);
+        flechaPersonalizar.setText(personalizarAbierto ? "▾" : "▸");
     }
 
     // ---------- estado ----------
+
+    /** Los colores de la ventana: los del tema en uso; sin tema, los neón de la app. */
+    private Tema.Paleta paleta() {
+        Tema.Paleta p = Tema.paleta(a);
+        if (!p.propio) {
+            p.fondo = 0xFF0E1017;
+            p.tarjeta = 0xFF151926;
+            p.borde = 0xFF2D3652;
+            p.texto = 0xFFF4F7FF;
+            p.suave = 0xFFA9B2CC;
+            p.rojo = 0xFFFF6B6B;
+        }
+        return p;
+    }
 
     private void cargar(Tema.Colores c) {
         Color.colorToHSV(c.fondo, hsv[0]);
@@ -365,15 +546,10 @@ final class SelectorColores {
                 && java.util.Arrays.equals(x.acabados, y.acabados) && x.diseno.equals(y.diseno);
     }
 
-    /** Mismo tema, aunque los colores hayan cambiado un poquito al pasar por la rueda (HSV). */
-    private static boolean parecidos(Tema.Colores x, Tema.Colores y) {
-        return cerca(x.fondo, y.fondo) && cerca(x.detalle, y.detalle) && cerca(x.letras, y.letras)
-                && java.util.Arrays.equals(x.acabados, y.acabados) && x.diseno.equals(y.diseno);
-    }
-
-    private static boolean cerca(int a, int b) {
-        return Math.abs(Color.red(a) - Color.red(b)) <= 2 && Math.abs(Color.green(a) - Color.green(b)) <= 2
-                && Math.abs(Color.blue(a) - Color.blue(b)) <= 2;
+    /** Si el tema es una de las combinaciones hechas (así no se despliega «Personalizar»). */
+    private static boolean esPreset(Tema.Colores c) {
+        for (Tema.Colores p : Tema.PREDETERMINADOS) if (mismos(c, p)) return true;
+        return false;
     }
 
     private void elegirParte(int cual) {
@@ -381,7 +557,7 @@ final class SelectorColores {
         refrescar();
     }
 
-    /** Vuelve a pintar todo según los colores que se están editando. */
+    /** Vuelve a pintar todo según los colores que se están editando (sin armar la pantalla de nuevo). */
     private void refrescar() {
         float[] h = hsv[parte];
         moviendo = true;
@@ -392,14 +568,47 @@ final class SelectorColores {
         rueda.invalidate();
 
         Tema.Colores c = colores();
-        int detalleOscuro = Tema.mezclar(c.detalle, Color.BLACK, 0.2f);
+        detalleActual = c.detalle;
+        if (c.detalle != tintado) {
+            // cambió el color de detalles: se tiñen las barritas y el botón Aplicar
+            tintado = c.detalle;
+            ColorStateList tinta = ColorStateList.valueOf(c.detalle);
+            for (SeekBar b : barritas) {
+                b.setProgressTintList(tinta);
+                b.setThumbTintList(tinta);
+            }
+            botonAplicar.setBackground(Tema.forma(c.detalle, 0, 12, a));
+            botonAplicar.setTextColor(sobre(c.detalle));
+        }
+
+        // las 4 partes: la elegida se llena con el color de detalles
         for (int i = 0; i < 4; i++) {
-            int color = i == 0 ? c.fondo : i == 1 ? c.detalle : i == 2 ? c.letras : c.secundario;
-            GradientDrawable g = Tema.forma(color, i == parte ? detalleOscuro : 0x55888888, 12, a);
-            g.setStroke(dp(i == parte ? 3 : 1), i == parte ? 0xFF222222 : 0x55888888);
-            pestanas[i].setBackground(g);
-            pestanas[i].setTextColor(Tema.luminancia(color) < 0.45 ? Color.WHITE : 0xFF111111);
-            pestanas[i].setTypeface(Typeface.create("sans-serif-medium", i == parte ? Typeface.BOLD : Typeface.NORMAL));
+            boolean elegida = i == parte;
+            pestanas[i].setBackground(Tema.forma(elegida ? c.detalle : pal.fondo, elegida ? c.detalle : pal.borde, 12, a));
+            pestanas[i].setTextColor(elegida ? sobre(c.detalle) : pal.texto);
+            // un puntito con el color de cada parte, así se ven los 4 colores de un vistazo
+            int colorParte = Color.HSVToColor(hsv[i]);
+            if (elegida && Tema.contraste(colorParte, c.detalle) < 1.5) colorParte = sobre(c.detalle);
+            android.text.SpannableString rotulo = new android.text.SpannableString("● " + nombresPartes[i]);
+            rotulo.setSpan(new android.text.style.ForegroundColorSpan(colorParte), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            pestanas[i].setText(rotulo);
+            pestanas[i].setTypeface(Typeface.create("sans-serif-medium", elegida ? Typeface.BOLD : Typeface.NORMAL));
+        }
+
+        // las combinaciones hechas: la que coincide con lo que se ve queda marcada
+        for (int i = 0; i < muestrasHechas.length; i++) {
+            boolean elegida = mismos(c, Tema.PREDETERMINADOS[i]);
+            muestrasHechas[i].elegido = elegida;
+            tarjetasHechas[i].invalidate();
+            nombresHechas[i].setTextColor(elegida ? pal.texto : pal.suave);
+            nombresHechas[i].setTypeface(Typeface.create("sans-serif-medium", elegida ? Typeface.BOLD : Typeface.NORMAL));
+        }
+
+        for (int i = 0; i < muestrasMas.size(); i++) {
+            boolean elegida = parecidos(c, muestrasMas.get(i).c);
+            muestrasMas.get(i).elegido = elegida;
+            tarjetasMas.get(i).invalidate();
+            nombresMas.get(i).setTextColor(elegida ? pal.texto : pal.suave);
         }
 
         // el acabado es de fondo, detalles o letras; el color del diseño no tiene acabado
@@ -436,17 +645,15 @@ final class SelectorColores {
             muestraBoton.setLayerType(boton.necesitaSoftware() ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
             muestraBoton.setBackground(boton);
         }
-        muestraBoton.setTextColor(Tema.sobre(c.detalle));
+        muestraBoton.setTextColor(sobre(c.detalle));
         avisoContraste.setVisibility(Tema.contraste(c.fondo, c.letras) < 3 ? View.VISIBLE : View.GONE);
-        // el cuadrito de la combinación que se está viendo queda marcado
-        for (Muestra m : muestrasHechas) m.marcar(parecidos(c, m.c));
     }
 
+    /** Chip de opción: lleno con el color de detalles si está elegido; si no, con el fondo de la ventana. */
     private void pintarChip(TextView chip, boolean elegido) {
-        GradientDrawable g = Tema.forma(elegido ? 0xFF2F8F57 : 0x14888888, 0, 10, a);
-        g.setStroke(dp(1), elegido ? 0xFF2F8F57 : 0x66888888);
-        chip.setBackground(g);
-        chip.setTextColor(elegido ? Color.WHITE : 0xFF555555);
+        chip.setBackground(Tema.forma(elegido ? detalleActual : pal.fondo, elegido ? detalleActual : pal.borde, 10, a));
+        chip.setTextColor(elegido ? sobre(detalleActual) : pal.suave);
+        chip.setTypeface(Typeface.create("sans-serif-medium", elegido ? Typeface.BOLD : Typeface.NORMAL));
     }
 
     /** Rueda chiquita para las rayas: la flecha marca de dónde vienen. */
@@ -469,7 +676,7 @@ final class SelectorColores {
             lienzo.drawCircle(cx, cy, r, pincel);
             double a = Math.toRadians(angulo);
             float x = cx + (float) Math.cos(a) * r, y = cy + (float) Math.sin(a) * r;
-            pincel.setColor(0xFF2F8F57);
+            pincel.setColor(detalleActual);
             pincel.setStrokeWidth(dp(4));
             pincel.setStrokeCap(Paint.Cap.ROUND);
             lienzo.drawLine(x, y, cx, cy, pincel);
@@ -529,20 +736,40 @@ final class SelectorColores {
                     refrescar();
                 });
                 v.setOnLongClickListener(x -> {
-                    new AlertDialog.Builder(a)
-                            .setTitle(t("Cuadrito {0}", n + 1))
-                            .setItems(new String[]{t("Guardar acá lo que estoy viendo"), t("Borrar")}, (d, cual) -> {
-                                if (cual == 0) guardar(n);
-                                else {
-                                    Tema.guardarPropio(a, n, null);
-                                    pintarPropios();
-                                }
-                            })
-                            .show();
+                    menuCuadrito(n);
                     return true;
                 });
             }
         }
+    }
+
+    /** Lo que se puede hacer con un cuadrito ya guardado: volver a guardar ahí o borrarlo. */
+    private void menuCuadrito(final int n) {
+        final Dialog menu = new Dialog(a);
+        menu.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout l = new LinearLayout(a);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(16), dp(16), dp(16), dp(16));
+        l.addView(texto(t("Cuadrito {0}", n + 1), 16, true));
+        LinearLayout.LayoutParams lpGuardar = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpGuardar.topMargin = dp(10);
+        l.addView(botonForma(t("Guardar acá lo que estoy viendo"), pal.fondo, pal.borde, pal.texto, 12, () -> {
+            menu.dismiss();
+            guardar(n);
+        }), lpGuardar);
+        LinearLayout.LayoutParams lpBorrar = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpBorrar.topMargin = dp(8);
+        l.addView(botonForma(t("Borrar"), pal.fondo, pal.borde, pal.rojo, 12, () -> {
+            menu.dismiss();
+            Tema.guardarPropio(a, n, null);
+            pintarPropios();
+        }), lpBorrar);
+        Window w = menu.getWindow();
+        w.setBackgroundDrawable(Tema.forma(pal.tarjeta, pal.borde, 20, a));
+        DisplayMetrics m = a.getResources().getDisplayMetrics();
+        w.setLayout(Math.min(m.widthPixels - dp(48), dp(320)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        menu.setContentView(l);
+        menu.show();
     }
 
     private void guardar(int n) {
@@ -551,181 +778,53 @@ final class SelectorColores {
         Toast.makeText(a, t("Guardado en el cuadrito {0}.", n + 1), Toast.LENGTH_SHORT).show();
     }
 
-    // ---------- combinaciones hechas y «Máx» ----------
-
-    /** Un cuadrito de combinación hecha con su nombre abajo. Tocarlo la carga, igual que siempre. */
-    private View hecha(final Tema.Colores c, String nombre) {
-        LinearLayout celda = new LinearLayout(a);
-        celda.setOrientation(LinearLayout.VERTICAL);
-        final View cuadro = new View(a);
-        Muestra m = new Muestra(c);
-        cuadro.setBackground(m);
-        muestrasHechas.add(m);
-        celda.addView(cuadro, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
-        TextView n = new TextView(a);
-        n.setText(nombre);
-        n.setTextSize(11);
-        n.setGravity(Gravity.CENTER);
-        n.setMaxLines(2);
-        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        n.setPadding(0, dp(3), 0, 0);
-        celda.addView(n, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        celda.setContentDescription(nombre);
-        celda.setOnClickListener(x -> {
-            cargar(c);
-            refrescar();
-            rebotar(cuadro);
-        });
-        return celda;
-    }
-
-    private LinearLayout.LayoutParams lpHecha() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(dp(4), dp(6), dp(4), dp(2));
-        return lp;
-    }
-
-    private String textoMax() {
-        int total = 0;
-        for (Tema.Colores[] grupo : Tema.MAS) total += grupo.length;
-        return t("Máx") + "  ·  " + t("{0} temas más", total) + "  ▾";
-    }
-
-    private void abrirMas(boolean animar) {
-        if (seccionMas.getChildCount() == 0) llenarMas();
-        masAbierto = true;
-        botonMas.setText(t("Menos") + "  ▴");
-        seccionMas.setVisibility(View.VISIBLE);
-        seccionMas.setAlpha(1f);
-        if (!animar) return;
-        // van apareciendo de a una fila, deslizándose un poco hacia arriba
-        for (int i = 0; i < seccionMas.getChildCount(); i++) {
-            View h = seccionMas.getChildAt(i);
-            h.setAlpha(0f);
-            h.setTranslationY(dp(16));
-            Animar.de(h).alpha(1f).translationY(0f).setStartDelay(Math.min(i * 40L, 480)).setDuration(260).start();
-        }
-    }
-
-    /** subir: vuelve a mostrar el botón «Máx» (cuando se cierra desde abajo de todo). */
-    private void cerrarMas(final boolean subir) {
-        masAbierto = false;
-        botonMas.setText(textoMax());
-        Animar.de(seccionMas).alpha(0f).setDuration(160).withEndAction(() -> {
-            seccionMas.setVisibility(View.GONE);
-            seccionMas.setAlpha(1f);
-            if (subir && desliza != null) desliza.smoothScrollTo(0, Math.max(0, botonMas.getTop() - dp(140)));
-        }).start();
-    }
-
-    private void llenarMas() {
-        for (int g = 0; g < Tema.MAS.length; g++) {
-            TextView titulo = texto(t(Tema.GRUPOS_MAS[g]), 13, true);
-            titulo.setPadding(dp(4), dp(14), 0, 0);
-            seccionMas.addView(titulo);
-            LinearLayout fila = null;
-            int n = Tema.MAS[g].length;
-            for (int i = 0; i < n; i++) {
-                if (i % 4 == 0) {
-                    fila = new LinearLayout(a);
-                    seccionMas.addView(fila);
-                }
-                fila.addView(hecha(Tema.MAS[g][i], t(Tema.NOMBRES_MAS[g][i])), lpHecha());
-            }
-            // la última fila se completa con huecos, así los cuadritos no se estiran
-            for (int i = n % 4; i > 0 && i < 4; i++) fila.addView(new View(a), lpHecha());
-        }
-        TextView menos = new TextView(a);
-        menos.setText(t("Menos") + "  ▴");
-        menos.setGravity(Gravity.CENTER);
-        menos.setTextSize(14);
-        menos.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        menos.setPadding(dp(12), dp(8), dp(12), dp(8));
-        GradientDrawable borde = Tema.forma(0x14888888, 0, 18, a);
-        borde.setStroke(dp(1), 0x66888888);
-        menos.setBackground(borde);
-        menos.setOnClickListener(v -> cerrarMas(true));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.CENTER_HORIZONTAL;
-        lp.topMargin = dp(12);
-        seccionMas.addView(menos, lp);
-    }
-
-    /** Achica y vuelve con un rebotecito (con Animar: anda aunque el sistema tenga las animaciones apagadas). */
-    private static void rebotar(final View v) {
-        Animar.de(v).scaleX(0.92f).scaleY(0.92f).setDuration(80).withEndAction(() ->
-                Animar.de(v).scaleX(1f).scaleY(1f).setDuration(240)
-                        .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start()).start();
-    }
-
     private LinearLayout.LayoutParams lpCuadrito() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(56), 1f);
         lp.setMargins(dp(4), dp(6), dp(4), dp(2));
         return lp;
     }
 
-    /**
-     * Dibujo de un cuadrito: el fondo (con su diseño o acabado), una franja con el color de detalles
-     * y «Aa» con las letras. marcado: es la combinación que se está viendo.
-     */
+    private LinearLayout.LayoutParams lpColumna() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(3), dp(6), dp(3), dp(2));
+        return lp;
+    }
+
+    /** Dibujo de un cuadrito: el fondo, una franja con el color de detalles y «Aa» con las letras. Si está elegido, borde de detalles. */
     private final class Muestra extends android.graphics.drawable.Drawable {
-        final Tema.Colores c;
+        private final Tema.Colores c;
         private final Paint pincel = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private android.graphics.drawable.Drawable base; // diseño o acabado del fondo; null = color liso
-        private boolean armada, marcado;
+        boolean elegido;
 
         Muestra(Tema.Colores c) {
             this.c = c;
-        }
-
-        void marcar(boolean si) {
-            if (si == marcado) return;
-            marcado = si;
-            invalidateSelf();
         }
 
         @Override
         public void draw(Canvas lienzo) {
             android.graphics.Rect r = getBounds();
             float radio = dp(10);
-            if (!armada) {
-                armada = true;
-                if (c.conDiseno()) {
-                    base = new Diseno(c.fondo, c.acabados[0], c.secundario, c.diseno, c.angulo, c.semilla, densidad, radio, 0, false);
-                } else if (!"normal".equals(c.acabados[0])) {
-                    base = new Acabado(c.fondo, c.acabados[0], radio, 0, densidad);
-                }
-            }
             pincel.setStyle(Paint.Style.FILL);
-            if (base != null) {
-                base.setBounds(r);
-                base.draw(lienzo);
-            } else {
-                pincel.setColor(c.fondo);
-                lienzo.drawRoundRect(r.left, r.top, r.right, r.bottom, radio, radio, pincel);
-            }
-            pincel.setColor("mate".equals(c.acabados[1]) ? Acabado.mate(c.detalle) : c.detalle);
+            pincel.setColor(c.fondo);
+            lienzo.drawRoundRect(r.left, r.top, r.right, r.bottom, radio, radio, pincel);
+            pincel.setColor(c.detalle);
             float alto = r.height() * 0.28f;
             lienzo.drawRoundRect(r.left + dp(6), r.bottom - alto - dp(6), r.right - dp(6), r.bottom - dp(6), dp(5), dp(5), pincel);
-            if ("neon".equals(c.acabados[1])) { // borde claro, como el de los botones neón
-                pincel.setStyle(Paint.Style.STROKE);
-                pincel.setStrokeWidth(dp(1));
-                pincel.setColor(Tema.mezclar(c.detalle, Color.WHITE, 0.55f));
-                lienzo.drawRoundRect(r.left + dp(6), r.bottom - alto - dp(6), r.right - dp(6), r.bottom - dp(6), dp(5), dp(5), pincel);
-                pincel.setStyle(Paint.Style.FILL);
-            }
-            pincel.setColor("mate".equals(c.acabados[2]) ? Acabado.mate(c.letras) : c.letras);
+            pincel.setColor(c.letras);
             pincel.setTextSize(dp(15));
             pincel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             pincel.setTextAlign(Paint.Align.CENTER);
-            if ("neon".equals(c.acabados[2])) pincel.setShadowLayer(dp(5), 0, 0, Acabado.saturar(c.letras));
             lienzo.drawText("Aa", r.exactCenterX(), r.top + r.height() * 0.48f, pincel);
-            pincel.clearShadowLayer();
             pincel.setStyle(Paint.Style.STROKE);
-            pincel.setStrokeWidth(marcado ? dp(3) : dp(1));
-            pincel.setColor(marcado ? 0xFF2F8F57 : 0x55888888);
-            float m = marcado ? dp(3) / 2f : 1;
-            lienzo.drawRoundRect(r.left + m, r.top + m, r.right - m, r.bottom - m, radio, radio, pincel);
+            if (elegido) {
+                pincel.setStrokeWidth(dp(2));
+                pincel.setColor(detalleActual);
+                lienzo.drawRoundRect(r.left + dp(1), r.top + dp(1), r.right - dp(1), r.bottom - dp(1), radio, radio, pincel);
+            } else {
+                pincel.setStrokeWidth(dp(1));
+                pincel.setColor(0x55888888);
+                lienzo.drawRoundRect(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1, radio, radio, pincel);
+            }
         }
 
         @Override
@@ -807,10 +906,8 @@ final class SelectorColores {
 
     // ---------- ayudas ----------
 
-    private SeekBar barra(LinearLayout caja, String nombre, int maximo) {
-        TextView etiqueta = texto(nombre, 13, true);
-        etiqueta.setPadding(0, dp(10), 0, 0);
-        caja.addView(etiqueta);
+    private SeekBar barra(LinearLayout padre, String nombre, int maximo) {
+        padre.addView(etiqueta(nombre));
         SeekBar b = new SeekBar(a);
         b.setMax(maximo);
         b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -828,24 +925,69 @@ final class SelectorColores {
             public void onStopTrackingTouch(SeekBar s) {
             }
         });
-        b.setProgressTintList(ColorStateList.valueOf(0xFF2F8F57));
-        b.setThumbTintList(ColorStateList.valueOf(0xFF2F8F57));
-        caja.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
+        padre.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
         return b;
     }
 
-    private Button botonChico(String s, Runnable alTocar) {
+    /** Botón con forma propia (sin el gris de Material), sin mayúsculas, de 44 dp de alto como mínimo. */
+    private Button botonForma(String s, int fondo, int borde, int color, int radioDp, Runnable alTocar) {
         Button b = new Button(a);
         b.setText(s);
         b.setAllCaps(false);
-        b.setTextSize(13);
+        b.setTextSize(14);
+        b.setTextColor(color);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setStateListAnimator(null);
+        b.setMinHeight(dp(44));
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setBackground(Tema.forma(fondo, borde, radioDp, a));
         b.setOnClickListener(v -> alTocar.run());
         return b;
     }
 
+    /** Opción en forma de chip (acabado o diseño): una sola línea, que no se corta. */
+    private TextView chip(String s, Runnable alTocar) {
+        TextView chip = new TextView(a);
+        chip.setText(s);
+        chip.setGravity(Gravity.CENTER);
+        chip.setTextSize(14);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setMinHeight(dp(40));
+        chip.setPadding(dp(4), 0, dp(4), 0);
+        chip.setOnClickListener(v -> alTocar.run());
+        return chip;
+    }
+
+    private LinearLayout fila() {
+        LinearLayout f = new LinearLayout(a);
+        f.setOrientation(LinearLayout.HORIZONTAL);
+        // sin alinear por la línea del texto: un botón de dos renglones no queda corrido ni cortado
+        f.setBaselineAligned(false);
+        return f;
+    }
+
+    /** Un lugar de una fila que se reparte en partes iguales. */
+    private LinearLayout.LayoutParams lpFila() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(3), dp(6), dp(3), 0);
+        return lp;
+    }
+
+    /** Color de letra sobre un color: blanco o casi negro, según cuál se lea mejor. */
+    private static int sobre(int color) {
+        return Tema.luminancia(color) < 0.5 ? Color.WHITE : 0xFF111111;
+    }
+
     private TextView subtitulo(String s) {
-        TextView t = texto(s, 15, true);
-        t.setPadding(0, dp(16), 0, 0);
+        TextView t = texto(s, 16, true);
+        t.setPadding(0, dp(18), 0, dp(4));
+        return t;
+    }
+
+    private TextView etiqueta(String s) {
+        TextView t = texto(s, 14, true);
+        t.setPadding(0, dp(12), 0, 0);
         return t;
     }
 
@@ -853,6 +995,7 @@ final class SelectorColores {
         TextView t = new TextView(a);
         t.setText(s);
         t.setTextSize(tamano);
+        t.setTextColor(fuerte ? pal.texto : pal.suave);
         if (fuerte) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setPadding(0, dp(4), 0, 0);
         return t;

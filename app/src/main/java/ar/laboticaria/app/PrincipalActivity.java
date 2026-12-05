@@ -77,6 +77,13 @@ public class PrincipalActivity extends Activity {
     private android.graphics.drawable.Drawable fondoEncender, fondoApagar;
     private Boolean encendidoVisto; // para no cambiar el fondo del botón cada vez que se consulta
     private String tituloAntes;
+    // estilo neón: etiqueta de estado (ENCENDIDO / APAGADO...) y la tarjeta que agrupa el estado
+    private TextView estadoChip;
+    private LinearLayout tarjetaEstado;
+    private FrameLayout raiz;
+    private ScrollView rueda;
+    private View menuAjustes;
+    private Guia guia;
     private static final int ELEGIR_LOGO = 2;
 
     @Override
@@ -92,14 +99,14 @@ public class PrincipalActivity extends Activity {
         caja.setGravity(Gravity.CENTER_HORIZONTAL);
         int m = dp(20);
         caja.setPadding(m, dp(28), m, m);
-        ScrollView rueda = new ScrollView(this);
+        rueda = new ScrollView(this);
         rueda.setFillViewport(true);
         rueda.addView(caja);
         // el menú de idioma y colores queda fijo arriba a la derecha, encima de todo
-        FrameLayout raiz = new FrameLayout(this);
+        raiz = new FrameLayout(this);
         raiz.addView(rueda);
-        raiz.addView(menuEsquina(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END));
+        raiz.addView(menuEsquina(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(raiz);
 
         // Encabezado
@@ -122,16 +129,29 @@ public class PrincipalActivity extends Activity {
         TextView nombre = texto("la boticaria", 28, true);
         nombre.setGravity(Gravity.CENTER);
         nombre.setPadding(0, dp(12), 0, 0);
+        nombre.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        nombre.setLetterSpacing(0.02f);
         caja.addView(nombre);
 
-        // Estado
+        // Estado (estilo neón): una tarjeta con la etiqueta de arriba, el título y el detalle
+        tarjetaEstado = tarjeta();
+        tarjetaEstado.setGravity(Gravity.CENTER_HORIZONTAL);
+        if (!paleta.propio) tarjetaEstado.setBackground(Tema.forma(paleta.tarjeta, 0x6600E5FF, 14, this));
+        ((LinearLayout.LayoutParams) tarjetaEstado.getLayoutParams()).topMargin = dp(18);
+        estadoChip = new TextView(this);
+        estadoChip.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        estadoChip.setTextSize(12);
+        estadoChip.setLetterSpacing(0.08f);
+        estadoChip.setPadding(dp(10), dp(4), dp(10), dp(4));
+        tarjetaEstado.addView(estadoChip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         titulo = texto(t("Buscando el bot…"), 20, true);
         titulo.setGravity(Gravity.CENTER);
-        titulo.setPadding(0, dp(18), 0, 0);
-        caja.addView(titulo);
+        titulo.setPadding(0, dp(10), 0, 0);
+        tarjetaEstado.addView(titulo);
         detalle = texto("", 15, false);
         detalle.setGravity(Gravity.CENTER);
-        caja.addView(detalle);
+        tarjetaEstado.addView(detalle);
+        caja.addView(tarjetaEstado);
 
         // Barrita de la actualización
         cajaAvance = new LinearLayout(this);
@@ -144,7 +164,7 @@ public class PrincipalActivity extends Activity {
         textoAvance = texto("", 14, false);
         textoAvance.setGravity(Gravity.CENTER);
         cajaAvance.addView(textoAvance);
-        caja.addView(cajaAvance);
+        tarjetaEstado.addView(cajaAvance);
 
         // El botón
         boton = new Button(this, null, 0, R.style.BotonGrande);
@@ -156,14 +176,6 @@ public class PrincipalActivity extends Activity {
         LinearLayout.LayoutParams lpBoton = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpBoton.topMargin = dp(20);
         caja.addView(boton, lpBoton);
-
-        // Panel de control (comandos, efectos, permisos, grupos...)
-        pasoPanel = tarjeta();
-        pasoPanel.addView(texto(t("Panel de control"), 17, true));
-        pasoPanel.addView(texto(t("Cambiá los comandos, creá los tuyos, armá efectos para fotos, elegí quién puede usar el bot y en qué grupos."), 15, false));
-        pasoPanel.addView(texto(t("Funciona aunque el bot esté apagado: lo que cambies se usa cuando lo enciendas."), 13, false));
-        pasoPanel.addView(boton(t("Abrir el panel"), true, v -> abrirPanel()));
-        caja.addView(pasoPanel);
 
         // Instalar (la primera vez, o si no arranca)
         pasoInstalar = tarjeta();
@@ -214,6 +226,14 @@ public class PrincipalActivity extends Activity {
         pasoCodigo.addView(boton(t("Copiar código"), false, v -> copiar(codigo.getText().toString().replace("-", ""), t("Código copiado"))));
         pasoCodigo.addView(boton(t("Cancelar"), false, v -> enSegundoPlano(() -> motor.cancelar())));
         caja.addView(pasoCodigo);
+
+        // Panel de control: después de los pasos de instalar y vincular (comandos, efectos, permisos, grupos...)
+        pasoPanel = tarjeta();
+        pasoPanel.addView(texto(t("Panel de control"), 17, true));
+        pasoPanel.addView(texto(t("Cambiá los comandos, creá los tuyos, armá efectos para fotos, elegí quién puede usar el bot y en qué grupos."), 15, false));
+        pasoPanel.addView(texto(t("Funciona aunque el bot esté apagado: lo que cambies se usa cuando lo enciendas."), 13, false));
+        pasoPanel.addView(boton(t("Abrir el panel"), true, v -> abrirPanel()));
+        caja.addView(pasoPanel);
 
         // Conectado
         pasoListo = tarjeta();
@@ -293,6 +313,47 @@ public class PrincipalActivity extends Activity {
         if (Vigilante.quiereEncendido(this)) Vigilante.programar(this);
         mostrar();
         if (guardado == null) entrada(caja);
+        // la primera vez que se abre la app (y nunca más): la guía de qué hay que hacer.
+        // Queda vista solo al terminarla o saltearla; si la pantalla se rehace a mitad (girar el
+        // teléfono, Android que cierra la app), vuelve a aparecer.
+        if (!Guia.yaVista(this)) {
+            if (Motor.ajustes(this).getBoolean("instalado", false)) {
+                Guia.marcarVista(this); // quien ya tenía el bot instalado no necesita la guía
+            } else {
+                // en la cola de la vista, no en «reloj»: la consulta del estado vacía la de reloj
+                rueda.postDelayed(() -> {
+                    if (!isFinishing() && guia == null) abrirGuia();
+                }, guardado != null || sinAnimaciones() ? 50 : 700);
+            }
+        }
+    }
+
+    // ---------- guía de la primera vez ----------
+
+    private void abrirGuia() {
+        if (guia != null && guia.abierta()) return;
+        java.util.List<Guia.Paso> pasos = new java.util.ArrayList<>();
+        pasos.add(new Guia.Paso(t("¡Hola! Soy la boticaria"),
+                t("Un bot para tus grupos de WhatsApp: stickers, música, juegos y más. Te muestro rápido qué hay que hacer. Es una sola vez."), logo));
+        pasos.add(new Guia.Paso(t("1. Instalar"),
+                t("Tocá este botón y la app instala todo sola, sin abrir otra app. Tarda unos minutos y necesita internet. Se hace una sola vez."), boton));
+        pasos.add(new Guia.Paso(t("2. Vincular WhatsApp"),
+                t("Cuando termina, el bot se enciende solo. Acá vas a ver en qué está. Te va a pedir tu número para vincular WhatsApp con un código."), tarjetaEstado));
+        pasos.add(new Guia.Paso(t("3. Que no se apague"),
+                t("Después aparecen unos pasos para que el celular no cierre el bot. Hacelos una vez y la boticaria queda prendida sola."), null));
+        pasos.add(new Guia.Paso(t("4. Panel y colores"),
+                t("Con el panel de control cambiás comandos, stickers y permisos. Con ⚙ elegís el idioma, los colores y podés volver a ver esta guía."), menuAjustes));
+        guia = Guia.mostrar(this, raiz, rueda, pasos, !sinAnimaciones(), () -> guia = null);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (guia != null && guia.abierta()) {
+            guia.cerrar();
+            return;
+        }
+        if (cerrarMenuSiAbierto()) return;
+        super.onBackPressed();
     }
 
     // ---------- animaciones ----------
@@ -348,94 +409,159 @@ public class PrincipalActivity extends Activity {
         return false;
     }
 
-    // ---------- menú de la esquina: idioma y colores ----------
+    // ---------- menú de la esquina: panel desplegable con ajustes ----------
+
+    private static final int ICONO_COLORES = 0, ICONO_IDIOMA = 1, ICONO_AYUDA = 2, ICONO_VER = 3, ICONO_ENGRANAJE = 4;
+    private View menuVeladura;      // velo oscuro detrás del panel: tocarlo cierra el menú
+    private LinearLayout menuPanel; // la tarjeta desplegable
+    private FrameLayout menuBoton;  // el ⚙ de arriba a la derecha, siempre visible
+    private boolean menuAbierto;
 
     /**
-     * Un botón arriba a la derecha; al tocarlo se despliegan Idioma y Colores de derecha a izquierda
-     * y, debajo, un botón por sección para ocultarla o mostrarla (pedido de Terius).
+     * Un ⚙ arriba a la derecha que abre un panel con Colores, Idioma y Guía y, debajo, un interruptor
+     * por sección para mostrarla u ocultarla (pedido de Terius). Cerrado, no tapa nada de la pantalla.
      */
     private View menuEsquina() {
-        LinearLayout menu = new LinearLayout(this);
-        menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setGravity(Gravity.END);
-        LinearLayout fila = new LinearLayout(this);
-        fila.setOrientation(LinearLayout.HORIZONTAL);
-        fila.setGravity(Gravity.CENTER_VERTICAL);
-        fila.setPadding(dp(8), dp(10), dp(10), dp(4));
-        menu.addView(fila);
+        final float d = getResources().getDisplayMetrics().density;
+        FrameLayout menu = new FrameLayout(this);
 
-        final TextView idioma = chipEsquina("🌐 " + t("Idioma") + " · " + Idioma.CORTOS[Idioma.actual()]);
-        final TextView colores = chipEsquina("🎨 " + t("Colores"));
-        final TextView abrir = chipEsquina("⚙");
-        abrir.setTextSize(20);
-        abrir.setMinWidth(dp(46));
-        abrir.setMinHeight(dp(46));
-        abrir.setContentDescription(t("Idioma") + " / " + t("Colores"));
-        fila.addView(colores);
-        fila.addView(idioma);
-        fila.addView(abrir);
-        // las secciones que se pueden ocultar, una debajo de la otra, pegadas a la derecha
+        menuVeladura = new View(this);
+        menuVeladura.setBackgroundColor(0x66000000);
+        menuVeladura.setVisibility(View.GONE);
+        menuVeladura.setOnClickListener(v -> cerrarMenu());
+        menu.addView(menuVeladura, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // la tarjeta: debajo del ⚙, pegada a la derecha, y crece desde su esquina de arriba a la derecha
+        int ancho = Math.min(dp(290), getResources().getDisplayMetrics().widthPixels - dp(32));
+        menuPanel = new LinearLayout(this);
+        menuPanel.setOrientation(LinearLayout.VERTICAL);
+        menuPanel.setBackground(Tema.forma(paleta.tarjeta, paleta.borde, 16, this));
+        menuPanel.setElevation(dp(8));
+        menuPanel.setClickable(true); // así el toque en la tarjeta no llega al velo
+        menuPanel.setPadding(0, dp(6), 0, dp(6));
+        menuPanel.setPivotX(ancho);
+        menuPanel.setPivotY(0);
+        menuPanel.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lpPanel = new FrameLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        lpPanel.setMargins(0, dp(64), dp(10), 0);
+        menu.addView(menuPanel, lpPanel);
+
+        menuPanel.addView(fila(icono(ICONO_COLORES, null), t("Colores"), null, v -> {
+            cerrarMenu();
+            new SelectorColores(this, this::reiniciarPantalla, this::elegirLogo, () -> {
+                Tema.logoOriginal(this);
+                Tema.ponerLogo(logo, this);
+                girarLogo();
+            }).mostrar();
+        }));
+        menuPanel.addView(fila(icono(ICONO_IDIOMA, "Aa"), t("Idioma"), Idioma.CORTOS[Idioma.actual()], v -> {
+            cerrarMenu();
+            elegirIdioma();
+        }));
+        menuPanel.addView(fila(icono(ICONO_AYUDA, "?"), t("Guía"), null, v -> {
+            cerrarMenu();
+            abrirGuia();
+        }));
+
+        View linea = new View(this);
+        linea.setBackgroundColor(paleta.borde);
+        LinearLayout.LayoutParams lpLinea = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        lpLinea.setMargins(dp(14), dp(6), dp(14), dp(6));
+        menuPanel.addView(linea, lpLinea);
+
+        TextView subtitulo = new TextView(this);
+        subtitulo.setText(t("Mostrar en la pantalla"));
+        subtitulo.setTextSize(13);
+        Tema.texto(subtitulo, this, paleta, false);
+        subtitulo.setPadding(dp(14), dp(4), dp(14), dp(4));
+        menuPanel.addView(subtitulo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // las secciones que se pueden ocultar: interruptor prendido = se ve
         final String[][] secciones = {
                 {"uso", t("Cómo se usa")},
                 {"bateria", t("Que no se apague")},
                 {"aviso", t("Un solo bot por WhatsApp")},
         };
-        final View[] interruptores = new View[secciones.length];
-        for (int i = 0; i < secciones.length; i++) {
-            final String clave = secciones[i][0], nombre = secciones[i][1];
-            final TextView b = chipEsquina("");
-            pintarInterruptor(b, nombre, !oculta(clave));
-            b.setOnClickListener(v -> {
-                boolean ocultar = !oculta(clave);
+        int[][] estadosSwitch = {{android.R.attr.state_checked}, {}};
+        for (String[] s : secciones) {
+            final String clave = s[0];
+            final android.widget.Switch sw = new android.widget.Switch(this);
+            sw.setChecked(!oculta(clave));
+            sw.setThumbTintList(new android.content.res.ColorStateList(estadosSwitch,
+                    new int[]{paleta.detalle, paleta.suave}));
+            sw.setTrackTintList(new android.content.res.ColorStateList(estadosSwitch,
+                    new int[]{(paleta.detalle & 0x00FFFFFF) | 0x80000000, paleta.borde}));
+            sw.setOnCheckedChangeListener((b, visible) -> {
+                boolean ocultar = !visible;
                 Motor.ajustes(this).edit().putBoolean("ocultar_" + clave, ocultar).apply();
-                pintarInterruptor(b, nombre, !ocultar);
                 if ("aviso".equals(clave)) ver(pasoAviso, !ocultar);
                 else mostrar();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, dp(6), dp(10), 0);
-            menu.addView(b, lp);
-            interruptores[i] = b;
+            LinearLayout f = fila(icono(ICONO_VER, null), s[1], null, v -> sw.toggle());
+            LinearLayout.LayoutParams lpSw = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpSw.leftMargin = dp(8);
+            f.addView(sw, lpSw);
+            menuPanel.addView(f);
         }
-        // del más cercano al botón al más lejano
-        final View[] opciones = {idioma, colores, interruptores[0], interruptores[1], interruptores[2]};
-        for (View o : opciones) o.setVisibility(View.GONE);
 
-        abrir.setOnClickListener(v -> {
-            boolean abriendo = idioma.getVisibility() != View.VISIBLE;
-            Animar.de(abrir).rotation(abriendo ? 90f : 0f).setDuration(220).start();
-            for (int i = 0; i < opciones.length; i++) {
-                final View o = opciones[i];
-                float alfaFinal = o.getTag() instanceof Float ? (Float) o.getTag() : 1f;
-                if (abriendo) {
-                    o.setVisibility(View.VISIBLE);
-                    if (sinAnimaciones()) {
-                        o.setAlpha(alfaFinal);
-                        continue;
-                    }
-                    o.setAlpha(0f);
-                    o.setTranslationX(dp(40));
-                    o.setScaleX(0.7f);
-                    Animar.de(o).alpha(alfaFinal).translationX(0).scaleX(1f).setStartDelay(55L * i).setDuration(220)
-                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).withEndAction(null).start();
-                } else if (sinAnimaciones()) {
-                    o.setVisibility(View.GONE);
-                } else {
-                    Animar.de(o).alpha(0f).translationX(dp(40)).setStartDelay(40L * (opciones.length - 1 - i)).setDuration(160)
-                            .withEndAction(() -> o.setVisibility(View.GONE)).start();
-                }
-            }
+        // el ⚙: siempre visible, con el fondo de tarjeta y un borde de 1 dp
+        menuBoton = new FrameLayout(this);
+        menuBoton.setBackground(Tema.forma(paleta.tarjeta, paleta.borde, 12, this));
+        menuBoton.setElevation(dp(3));
+        menuBoton.setContentDescription(t("Idioma") + " / " + t("Colores"));
+        menuBoton.addView(icono(ICONO_ENGRANAJE, null), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        menuAjustes = menuBoton; // la guía lo resalta en su último paso
+        menuBoton.setOnClickListener(v -> {
+            if (menuAbierto) cerrarMenu();
+            else abrirMenu();
         });
-        idioma.setOnClickListener(v -> elegirIdioma());
-        colores.setOnClickListener(v -> new SelectorColores(this, this::reiniciarPantalla,
-                this::elegirLogo, () -> {
-                    Tema.logoOriginal(this);
-                    Tema.ponerLogo(logo, this);
-                    girarLogo();
-                }).mostrar());
-        for (View o : new View[]{idioma, colores, abrir}) animarToque(o);
-        for (View o : interruptores) animarToque(o);
+        animarToque(menuBoton);
+        FrameLayout.LayoutParams lpBoton = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP | Gravity.END);
+        lpBoton.setMargins(0, dp(10), dp(10), 0);
+        menu.addView(menuBoton, lpBoton);
         return menu;
+    }
+
+    /** Abre el panel: el velo se oscurece y la tarjeta crece desde arriba a la derecha con un fundido. */
+    private void abrirMenu() {
+        if (menuAbierto) return;
+        menuAbierto = true;
+        menuVeladura.setVisibility(View.VISIBLE);
+        menuPanel.setVisibility(View.VISIBLE);
+        if (sinAnimaciones()) {
+            menuVeladura.setAlpha(1f);
+            menuPanel.setAlpha(1f);
+            menuPanel.setScaleX(1f);
+            menuPanel.setScaleY(1f);
+            return;
+        }
+        menuVeladura.setAlpha(0f);
+        menuPanel.setAlpha(0f);
+        menuPanel.setScaleX(0.9f);
+        menuPanel.setScaleY(0.9f);
+        Animar.de(menuVeladura).alpha(1f).setDuration(160).start();
+        Animar.de(menuPanel).alpha(1f).scaleX(1f).scaleY(1f).setDuration(160).start();
+    }
+
+    /** Cierra el panel con el mismo efecto, al revés. */
+    private void cerrarMenu() {
+        if (!menuAbierto) return;
+        menuAbierto = false;
+        if (sinAnimaciones()) {
+            menuVeladura.setVisibility(View.GONE);
+            menuPanel.setVisibility(View.GONE);
+            return;
+        }
+        Animar.de(menuVeladura).alpha(0f).setDuration(160).withEndAction(() -> menuVeladura.setVisibility(View.GONE)).start();
+        Animar.de(menuPanel).alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(160)
+                .withEndAction(() -> menuPanel.setVisibility(View.GONE)).start();
+    }
+
+    /** Para el botón atrás: si el panel estaba abierto, lo cierra y devuelve true. */
+    boolean cerrarMenuSiAbierto() {
+        if (!menuAbierto) return false;
+        cerrarMenu();
+        return true;
     }
 
     /** Si el usuario ocultó esa sección desde el menú de la esquina. */
@@ -443,26 +569,94 @@ public class PrincipalActivity extends Activity {
         return Motor.ajustes(this).getBoolean("ocultar_" + clave, false);
     }
 
-    private void pintarInterruptor(TextView b, String nombre, boolean visible) {
-        b.setText((visible ? "👁  " : "🙈  ") + nombre);
-        b.setTag(visible ? 1f : 0.6f); // opacidad final al desplegar: lo oculto se ve más apagado
-        if (b.getVisibility() == View.VISIBLE) Animar.de(b).alpha((Float) b.getTag()).setStartDelay(0).setDuration(150).start();
+    /** Una fila del panel: icono, nombre y, a la derecha, un valor opcional. Mínimo 52 dp de alto. */
+    private LinearLayout fila(View icono, String nombre, String valor, View.OnClickListener alTocar) {
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.HORIZONTAL);
+        f.setGravity(Gravity.CENTER_VERTICAL);
+        f.setMinimumHeight(dp(52));
+        f.setPadding(dp(14), dp(4), dp(14), dp(4));
+        android.util.TypedValue fondoToque = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, fondoToque, true);
+        f.setBackgroundResource(fondoToque.resourceId);
+        f.setOnClickListener(alTocar);
+        f.addView(icono, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView etiqueta = new TextView(this);
+        etiqueta.setText(nombre);
+        etiqueta.setTextSize(15);
+        Tema.texto(etiqueta, this, paleta, true);
+        LinearLayout.LayoutParams lpEtiqueta = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpEtiqueta.leftMargin = dp(10);
+        f.addView(etiqueta, lpEtiqueta);
+        if (valor != null) {
+            TextView dato = new TextView(this);
+            dato.setText(valor);
+            dato.setTextSize(14);
+            Tema.texto(dato, this, paleta, false);
+            LinearLayout.LayoutParams lpDato = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpDato.leftMargin = dp(8);
+            f.addView(dato, lpDato);
+        }
+        animarToque(f);
+        f.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return f;
     }
 
-    private TextView chipEsquina(String s) {
-        TextView c = new TextView(this);
-        c.setText(s);
-        c.setTextSize(14);
-        c.setGravity(Gravity.CENTER);
-        c.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        c.setTextColor(paleta.texto);
-        c.setPadding(dp(14), dp(10), dp(14), dp(10));
-        c.setBackground(Tema.boton(this, paleta, 1));
-        c.setElevation(dp(3));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(6);
-        c.setLayoutParams(lp);
-        return c;
+    /**
+     * Iconos monocromos dibujados a mano, en el color de detalles (el ⚙, en el de letras):
+     * media luna para Colores, «Aa», «?» en círculo, un ojo para mostrar u ocultar, y el engranaje.
+     */
+    private View icono(final int tipo, final String letra) {
+        final float d = getResources().getDisplayMetrics().density;
+        final int color = tipo == ICONO_ENGRANAJE ? paleta.texto : paleta.detalle;
+        final int fondo = paleta.tarjeta;
+        return new View(this) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.RectF caja = new android.graphics.RectF();
+
+            @Override
+            protected void onDraw(android.graphics.Canvas c) {
+                float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f;
+                float r = Math.min(w, h) / 2f - d; // 1 dp de aire para el trazo
+                p.setColor(color);
+                p.setStrokeWidth(1.6f * d);
+                if (tipo == ICONO_COLORES) {
+                    p.setStyle(android.graphics.Paint.Style.STROKE);
+                    c.drawCircle(cx, cy, r, p);
+                    p.setStyle(android.graphics.Paint.Style.FILL);
+                    caja.set(cx - r, cy - r, cx + r, cy + r);
+                    c.drawArc(caja, 90f, 180f, true, p); // media luna rellena
+                } else if (tipo == ICONO_ENGRANAJE) {
+                    p.setStyle(android.graphics.Paint.Style.FILL);
+                    c.drawCircle(cx, cy, r * 0.72f, p);
+                    for (int i = 0; i < 8; i++) {
+                        c.save();
+                        c.rotate(i * 45f, cx, cy);
+                        caja.set(cx - r * 0.2f, cy - r, cx + r * 0.2f, cy - r * 0.5f);
+                        c.drawRoundRect(caja, r * 0.08f, r * 0.08f, p);
+                        c.restore();
+                    }
+                    p.setColor(fondo);
+                    c.drawCircle(cx, cy, r * 0.3f, p);
+                } else if (tipo == ICONO_VER) {
+                    p.setStyle(android.graphics.Paint.Style.STROKE);
+                    caja.set(cx - r, cy - r * 0.6f, cx + r, cy + r * 0.6f);
+                    c.drawOval(caja, p);
+                    p.setStyle(android.graphics.Paint.Style.FILL);
+                    c.drawCircle(cx, cy, r * 0.28f, p);
+                } else {
+                    // «Aa» (idioma) o «?» dentro de un círculo (guía)
+                    p.setStyle(android.graphics.Paint.Style.STROKE);
+                    if (tipo == ICONO_AYUDA) c.drawCircle(cx, cy, r, p);
+                    p.setStyle(android.graphics.Paint.Style.FILL);
+                    p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                    p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                    p.setTextSize((tipo == ICONO_AYUDA ? 13f : 14f) * d);
+                    float base = cy - (p.descent() + p.ascent()) / 2f;
+                    c.drawText(letra, cx, base, p);
+                }
+            }
+        };
     }
 
     /** Español, inglés EE. UU., inglés Reino Unido, alemán y, casi escondido, el pirata. */
@@ -728,6 +922,7 @@ public class PrincipalActivity extends Activity {
         if (actualizacionFallida && !encendido) {
             detalle.setText(t("No se pudo instalar. Revisá que haya internet y tocá «Instalar de nuevo» acá abajo."));
         }
+        pintarChip(actualizando ? "actualizando" : e, encendido);
         boton.setText(encendido ? t("Apagar") : instalado ? t("Encender") : t("Instalar"));
         if (encendidoVisto == null || encendidoVisto != encendido) {
             encendidoVisto = encendido;
@@ -758,6 +953,42 @@ public class PrincipalActivity extends Activity {
                 && !(encendido && motor.desactualizado(estado)));
         // recién tiene sentido cuando el bot ya está instalado en Termux
         ver(pasoBateria, instalado && falta == null && !oculta("bateria"));
+    }
+
+    /** Etiqueta de arriba de la tarjeta de estado: verde lima si anda, rosa si hay problema, gris si está apagado. */
+    private void pintarChip(String e, boolean encendido) {
+        String texto;
+        int color;
+        switch (e) {
+            case "conectado":
+                texto = t("ACTIVO");
+                color = paleta.propio ? paleta.detalle : 0xFFB4FF39;
+                break;
+            case "apagado":
+                texto = t("APAGADO");
+                color = paleta.suave;
+                break;
+            case "sin_vincular":
+            case "sesion_cerrada":
+            case "pidiendo_codigo":
+            case "esperando_codigo":
+                texto = t("FALTA VINCULAR");
+                color = paleta.propio ? paleta.detalle : 0xFF00E5FF;
+                break;
+            case "actualizando":
+            case "conectando":
+            case "reconectando":
+                texto = t("CONECTANDO");
+                color = paleta.propio ? paleta.detalle : 0xFF00E5FF;
+                break;
+            default:
+                texto = encendido ? t("PROBLEMA") : t("APAGADO");
+                color = encendido ? (paleta.propio ? paleta.rojo : 0xFFFF4DE1) : paleta.suave;
+                break;
+        }
+        estadoChip.setText("● " + texto);
+        estadoChip.setTextColor(color);
+        estadoChip.setBackground(Tema.forma(Tema.mezclar(paleta.tarjeta, color, 0.10f), (color & 0x00FFFFFF) | 0x80000000, 8, this));
     }
 
     // ---------- que no se apague ----------

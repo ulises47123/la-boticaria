@@ -182,80 +182,119 @@ export async function audioDelVideo(buffer) {
 const REJILLA = 256 // el video se mira achicado a 256x256: alcanza para ubicar las barras
 const OSCURO = 40 // brillo (0 a 255) por debajo del cual un punto cuenta como negro
 const LINEA_NEGRA = 0.97 // una fila o columna es barra si casi todos sus puntos son siempre negros
+const POSICIONES = [0.05, 0.5, 0.95] // se miran 3 cuadros: al 5 %, al medio y al 95 % del tramo a sticker
+const BARRA_ABAJO = 0.04 // la banda negra de abajo tiene que ocupar al menos el 4 % del alto para contar
+const VOTOS_PARA_RECORTAR = 2 // hace falta que al menos 2 de los cuadros tengan la barra de abajo
+
+/** Tramo [desde, hasta] de las líneas (filas o columnas) que no son barra; null si todas lo son. */
+function tramoSinBarra(n, parteNegra) {
+  const tramos = []
+  for (let i = 0; i < n; i++) {
+    if (parteNegra(i) >= LINEA_NEGRA) continue
+    const ultimo = tramos[tramos.length - 1]
+    if (ultimo && i - ultimo[1] <= 5) ultimo[1] = i // un corte finito no parte el video en dos
+    else tramos.push([i, i])
+  }
+  if (!tramos.length) return null
+  const largo = (t) => t[1] - t[0] + 1
+  const principal = Math.max(...tramos.map(largo))
+  // Un tramo chico separado por negro es un texto o una marca de agua metidos en la barra: se va.
+  // Uno grande es parte del video (por ejemplo dos videos apilados): se conserva todo lo que abarcan.
+  const grandes = tramos.filter((t) => largo(t) >= principal * 0.4)
+  return [Math.min(...grandes.map((t) => t[0])), Math.max(...grandes.map((t) => t[1]))]
+}
+
+/** Filas de una imagen en gris (REJILLA x REJILLA) que no son barra negra. */
+function filasSinBarra(gris) {
+  return tramoSinBarra(REJILLA, (y) => {
+    let n = 0
+    for (let x = 0; x < REJILLA; x++) if (gris[y * REJILLA + x] < OSCURO) n++
+    return n / REJILLA
+  })
+}
+
+/** Filtro crop=... para una imagen en gris, o '' si no hay barras que quitar. */
+function recorteDe(gris) {
+  const N = REJILLA
+  const filas = filasSinBarra(gris)
+  if (!filas) return ''
+  const columnas = tramoSinBarra(N, (x) => {
+    let n = 0
+    for (let y = filas[0]; y <= filas[1]; y++) if (gris[y * N + x] < OSCURO) n++
+    return n / (filas[1] - filas[0] + 1)
+  })
+  if (!columnas) return ''
+  // donde se recorta, una línea más adentro: que no quede un filo negro en el borde
+  let [y0, y1] = filas
+  let [x0, x1] = columnas
+  if (y0 > 0) y0++
+  if (y1 < N - 1) y1--
+  if (x0 > 0) x0++
+  if (x1 < N - 1) x1--
+  const ancho = (x1 - x0 + 1) / N
+  const alto = (y1 - y0 + 1) / N
+  if (ancho < 0.15 || alto < 0.15) return '' // quedaría una tira: mejor no tocar
+  if (ancho * alto > 0.97) return '' // no hay barras
+  const f = (v) => v.toFixed(4)
+  return `crop=iw*${f(ancho)}:ih*${f(alto)}:iw*${f(x0 / N)}:ih*${f(y0 / N)}`
+}
+
+/** Vota: el cuadro tiene una banda negra abajo de al menos BARRA_ABAJO del alto. */
+function tieneBarraAbajo(gris) {
+  const filas = filasSinBarra(gris)
+  // si no queda ninguna fila sin negro, el cuadro es todo negro y no cuenta como barra de abajo
+  return Boolean(filas) && (REJILLA - 1 - filas[1]) / REJILLA >= BARRA_ABAJO
+}
+
+/** Duración del video en segundos, leída del `Duration:` que ffmpeg imprime con `-i`; 0 si no se sabe. */
+async function duracionDelVideo(entrada) {
+  try {
+    await run(ffmpegPath, ['-i', entrada], { windowsHide: true }) // sin salida ffmpeg siempre termina con error
+  } catch (e) {
+    const m = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(String(e.stderr || ''))
+    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])
+  }
+  return 0
+}
+
+/** Un cuadro del video en el segundo indicado, achicado a gris; null si no se pudo sacar. */
+async function cuadroEn(entrada, segundo) {
+  try {
+    const { stdout } = await run(
+      ffmpegPath,
+      ['-v', 'error', '-ss', segundo.toFixed(3), '-i', entrada, '-an', '-frames:v', '1',
+        '-vf', `scale=${REJILLA}:${REJILLA}:flags=area,format=gray`, '-f', 'rawvideo', '-'],
+      { windowsHide: true, encoding: 'buffer', maxBuffer: 1024 * 1024 },
+    )
+    return stdout.length === REJILLA * REJILLA ? stdout : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Busca las barras negras de un video y devuelve el filtro de ffmpeg que las recorta ('' si no hay).
- * Mira varios cuadros a lo largo del video: un punto es de barra solo si está negro en todos, así
- * una escena oscura no se confunde con una barra. Es agresivo a propósito: saca barras de cualquier
- * tamaño, de un solo lado, y también las que traen un texto o una marca de agua separados del video.
+ * Mira 3 cuadros (inicio, medio y final del tramo a sticker) y solo recorta si al menos 2 tienen una
+ * barra negra abajo. Si recorta, usa lo más claro que estuvo cada punto entre esos cuadros, así
+ * una escena oscura no se confunde con una barra y no se corta nada del video real.
  */
 export async function barrasNegras(buffer, segundos = SEGUNDOS_AUDIO_MAX) {
   const dir = await mkdtemp(path.join(tmpdir(), 'stk-crop-'))
   const entrada = path.join(dir, 'entrada')
   try {
     await writeFile(entrada, buffer)
-    let crudo
-    try {
-      ;({ stdout: crudo } = await run(
-        ffmpegPath,
-        ['-v', 'error', '-i', entrada, '-t', String(segundos), '-an',
-          '-vf', `fps=2,scale=${REJILLA}:${REJILLA}:flags=area,format=gray`, '-f', 'rawvideo', '-'],
-        { windowsHide: true, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 },
-      ))
-    } catch {
-      return ''
+    const duracion = Math.min(await duracionDelVideo(entrada), segundos)
+    if (!(duracion > 0)) return '' // imagen fija o duración desconocida: no hay cuadros que comparar
+    const cuadros = (await Promise.all(POSICIONES.map((p) => cuadroEn(entrada, duracion * p)))).filter(Boolean)
+    if (cuadros.length < 2) return '' // video muy corto o imagen: no alcanza para votar
+    const votos = cuadros.filter(tieneBarraAbajo)
+    if (votos.length < VOTOS_PARA_RECORTAR) return ''
+    // lo más claro que estuvo cada punto en los cuadros que votaron: nunca se corta de más
+    const maximo = new Uint8Array(REJILLA * REJILLA)
+    for (const cuadro of votos) {
+      for (let i = 0; i < maximo.length; i++) if (cuadro[i] > maximo[i]) maximo[i] = cuadro[i]
     }
-    const N = REJILLA
-    const cuadros = Math.floor(crudo.length / (N * N))
-    if (!cuadros) return ''
-    // lo más claro que estuvo cada punto en todo el video
-    const maximo = new Uint8Array(N * N)
-    for (let c = 0; c < cuadros; c++) {
-      const base = c * N * N
-      for (let i = 0; i < N * N; i++) if (crudo[base + i] > maximo[i]) maximo[i] = crudo[base + i]
-    }
-    // Arma los tramos seguidos de líneas que no son barra y decide cuáles son el video en sí.
-    const tramoMayor = (parteNegra) => {
-      const tramos = []
-      for (let i = 0; i < N; i++) {
-        if (parteNegra(i) >= LINEA_NEGRA) continue
-        const ultimo = tramos[tramos.length - 1]
-        if (ultimo && i - ultimo[1] <= 5) ultimo[1] = i // un corte finito no parte el video en dos
-        else tramos.push([i, i])
-      }
-      if (!tramos.length) return null
-      const largo = (t) => t[1] - t[0] + 1
-      const principal = Math.max(...tramos.map(largo))
-      // Un tramo chico separado por negro es un texto o una marca de agua metidos en la barra: se va.
-      // Uno grande es parte del video (por ejemplo dos videos apilados): se conserva todo lo que abarcan.
-      const grandes = tramos.filter((t) => largo(t) >= principal * 0.4)
-      return [Math.min(...grandes.map((t) => t[0])), Math.max(...grandes.map((t) => t[1]))]
-    }
-    const filas = tramoMayor((y) => {
-      let n = 0
-      for (let x = 0; x < N; x++) if (maximo[y * N + x] < OSCURO) n++
-      return n / N
-    })
-    if (!filas) return ''
-    const columnas = tramoMayor((x) => {
-      let n = 0
-      for (let y = filas[0]; y <= filas[1]; y++) if (maximo[y * N + x] < OSCURO) n++
-      return n / (filas[1] - filas[0] + 1)
-    })
-    if (!columnas) return ''
-    // donde se recorta, una línea más adentro: que no quede un filo negro en el borde
-    let [y0, y1] = filas
-    let [x0, x1] = columnas
-    if (y0 > 0) y0++
-    if (y1 < N - 1) y1--
-    if (x0 > 0) x0++
-    if (x1 < N - 1) x1--
-    const ancho = (x1 - x0 + 1) / N
-    const alto = (y1 - y0 + 1) / N
-    if (ancho < 0.15 || alto < 0.15) return '' // quedaría una tira: mejor no tocar
-    if (ancho * alto > 0.97) return '' // no hay barras
-    const f = (v) => v.toFixed(4)
-    return `crop=iw*${f(ancho)}:ih*${f(alto)}:iw*${f(x0 / N)}:ih*${f(y0 / N)}`
+    return recorteDe(maximo)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

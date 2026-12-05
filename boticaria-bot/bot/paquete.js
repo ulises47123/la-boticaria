@@ -37,12 +37,13 @@ export const mediosDeComando = (p) => [p?.respuesta?.medio, p?.efecto?.fija].fil
 export const mediosDePlantilla = (pl) => (pl?.versiones || []).flatMap((v) => (v.capas || []).filter((c) => c.tipo === 'imagen' && c.medio).map((c) => c.medio))
 export const mediosDeRespuesta = (r) => [r?.medio, ...(r?.medios || [])].filter(Boolean)
 
-export function mediosDe({ personalizados = [], plantillas = [], respuestas = [] }) {
-  return [...new Set([...personalizados.flatMap(mediosDeComando), ...plantillas.flatMap(mediosDePlantilla), ...respuestas.flatMap(mediosDeRespuesta)])]
+export function mediosDe({ personalizados = [], plantillas = [], respuestas = [], presentacion }) {
+  return [...new Set([...personalizados.flatMap(mediosDeComando), ...plantillas.flatMap(mediosDePlantilla), ...respuestas.flatMap(mediosDeRespuesta), presentacion?.medio].filter(Boolean))]
 }
 
 /** Cambia cada referencia a imagen con `cambiar(ref)` ('' = ya no está). Modifica lo que recibe. */
-function cambiarMedios({ personalizados = [], plantillas = [], respuestas = [] }, cambiar) {
+function cambiarMedios({ personalizados = [], plantillas = [], respuestas = [], presentacion }, cambiar) {
+  if (presentacion?.medio) presentacion.medio = cambiar(presentacion.medio)
   for (const p of personalizados) {
     if (p.respuesta?.medio) p.respuesta.medio = cambiar(p.respuesta.medio)
     if (p.efecto?.fija) p.efecto.fija = cambiar(p.efecto.fija)

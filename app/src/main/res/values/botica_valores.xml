@@ -2,18 +2,22 @@
 <resources>
     <string name="app_nombre">la boticaria</string>
 
-    <color name="fondo">#F1F6F2</color>
-    <color name="tarjeta">#FFFFFF</color>
-    <color name="borde">#CFDDD3</color>
-    <color name="texto">#12261F</color>
-    <color name="texto_suave">#536B60</color>
-    <color name="verde">#2F8F57</color>
-    <color name="verde_oscuro">#14403A</color>
-    <color name="apagar">#5E6F68</color>
-    <color name="rojo">#B3261E</color>
+    <color name="fondo">#0E1017</color>
+    <color name="tarjeta">#151926</color>
+    <color name="borde">#2D3652</color>
+    <color name="texto">#F4F7FF</color>
+    <color name="texto_suave">#A6B2D1</color>
+    <color name="verde">#B4FF39</color>
+    <color name="verde_oscuro">#0E1017</color>
+    <color name="apagar">#1D2335</color>
+    <color name="rojo">#FF6B7A</color>
+    <color name="cian">#00E5FF</color>
+    <color name="rosa">#FF4DE1</color>
+    <color name="sobre_verde">#0B1200</color>
+    <color name="tarjeta_alta">#1D2335</color>
     <color name="fondo_icono">#14403A</color>
 
-    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/fondo</item>
         <item name="android:colorPrimary">@color/verde_oscuro</item>
         <item name="android:colorPrimaryDark">@color/verde_oscuro</item>
@@ -33,7 +37,7 @@
 
     <style name="BotonPrincipal" parent="Boton">
         <item name="android:background">@drawable/boton_principal</item>
-        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColor">@color/sobre_verde</item>
     </style>
 
     <style name="BotonSecundario" parent="Boton">

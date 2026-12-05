@@ -16,7 +16,7 @@
 // (MP4, para mandar como GIF de WhatsApp o pasar a sticker animado). Cada cuadro se dibuja con las
 // mismas reglas de arriba; las capas animadas más cortas se repiten hasta llegar a la más larga.
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -35,19 +35,71 @@ const RECURSOS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'recurs
 /** Carpeta de las imágenes subidas desde el panel (la pone el guardián). */
 export const carpetaMedios = () => process.env.BOT_MEDIOS || path.resolve('medios')
 
-/** "rec:arcoiris.jpg" (viene con el bot) o "med:abc123" (subida desde el panel) -> Buffer. */
-export function cargarMedio(referencia) {
+/** "rec:arcoiris.jpg" (viene con el bot) o "med:abc123" (subida desde el panel) -> ruta en el disco. */
+function rutaMedio(referencia) {
   const [tipo, nombre] = String(referencia || '').split(/:(.*)/s)
   if (tipo === 'rec' && /^[A-Za-z0-9_.-]{1,60}$/.test(nombre || '') && !nombre.includes('..')) {
     const ruta = path.join(RECURSOS, nombre)
-    if (existsSync(ruta)) return readFileSync(ruta)
+    if (existsSync(ruta)) return ruta
   }
   if (tipo === 'med' && /^[A-Za-z0-9_-]{1,40}$/.test(nombre || '')) {
     const carpeta = carpetaMedios()
     const archivo = existsSync(carpeta) && readdirSync(carpeta).find((f) => f.startsWith(`${nombre}.`) && !f.endsWith('.json'))
-    if (archivo) return readFileSync(path.join(carpeta, archivo))
+    if (archivo) return path.join(carpeta, archivo)
   }
   throw new Error('Falta una de las imágenes del efecto (puede que la hayan borrado de la galería).')
+}
+
+// Memo chica de archivos ya leídos: un mismo efecto usa las mismas capas varias veces (detección,
+// animado, quieto). Es poca memoria a propósito (teléfonos chicos) y cada uso revisa inodo, tamaño y
+// fecha de modificación, porque el guardián puede borrar o reemplazar un archivo en cualquier momento.
+const MEMO_MAX_ENTRADAS = 6
+const MEMO_MAX_BYTES = 8 * 1024 * 1024
+const CABECERA_BYTES = 64 // alcanza para reconocer GIF, MP4/MOV/3GP y WebM/MKV
+const memo = new Map() // ruta -> { ino, size, mtimeMs, datos }
+let memoBytes = 0
+
+function leerConMemo(ruta) {
+  const st = statSync(ruta) // el stat va ANTES de leer: si el archivo cambia en el medio, la próxima vez no coincide
+  const previo = memo.get(ruta)
+  if (previo && previo.ino === st.ino && previo.size === st.size && previo.mtimeMs === st.mtimeMs) return previo.datos
+  if (previo) {
+    memo.delete(ruta)
+    memoBytes -= previo.datos.length
+  }
+  const datos = readFileSync(ruta)
+  if (datos.length <= MEMO_MAX_BYTES) {
+    while (memo.size >= MEMO_MAX_ENTRADAS || memoBytes + datos.length > MEMO_MAX_BYTES) {
+      const [viejaRuta, vieja] = memo.entries().next().value
+      memo.delete(viejaRuta)
+      memoBytes -= vieja.datos.length
+    }
+    memo.set(ruta, { ino: st.ino, size: st.size, mtimeMs: st.mtimeMs, datos })
+    memoBytes += datos.length
+  }
+  return datos
+}
+
+/** Solo los primeros bytes de un archivo (para saber si es GIF o video sin leerlo entero). */
+function leerCabecera(ruta) {
+  const fd = openSync(ruta, 'r')
+  try {
+    const buf = Buffer.alloc(CABECERA_BYTES)
+    const n = readSync(fd, buf, 0, CABECERA_BYTES, 0)
+    return buf.subarray(0, n)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** "rec:..." o "med:..." -> Buffer con el archivo entero (no tocar: puede venir de la memo). */
+export function cargarMedio(referencia) {
+  return leerConMemo(rutaMedio(referencia))
+}
+
+/** "rec:..." o "med:..." -> primeros bytes del archivo. Tira error si no existe. */
+export function cabeceraMedio(referencia) {
+  return leerCabecera(rutaMedio(referencia))
 }
 
 // ---------- GIF y video ----------
@@ -319,8 +371,8 @@ export async function aplicarEfecto(foto, version, { formato = 'jpeg', medio = c
   return aBuffer(formato === 'png' ? salida.png() : salida.jpeg({ quality: 90 }))
 }
 
-/** ¿La plantilla tiene alguna capa con un GIF o video? (sin cargar nada pesado) */
-export function tieneCapaAnimada(version, medio = cargarMedio) {
+/** ¿La plantilla tiene alguna capa con un GIF o video? (sin cargar nada pesado: solo la cabecera) */
+export function tieneCapaAnimada(version, medio = cabeceraMedio) {
   return (version.capas || []).some((c) => {
     if (c.tipo !== 'imagen' || c.opacidad <= 0) return false
     try {
@@ -332,7 +384,7 @@ export function tieneCapaAnimada(version, medio = cargarMedio) {
 }
 
 /** ¿La plantilla tiene una capa de video? (su sonido va en el resultado) */
-export function tieneCapaDeVideo(version, medio = cargarMedio) {
+export function tieneCapaDeVideo(version, medio = cabeceraMedio) {
   return (version.capas || []).some((c) => {
     if (c.tipo !== 'imagen' || c.opacidad <= 0) return false
     try {

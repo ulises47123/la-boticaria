@@ -27,7 +27,13 @@ export const MODULOS = {
   efectos: { nombre: 'Efectos de fotos', descripcion: 'Comandos que le ponen un efecto a una foto (como /gey).' },
   personalizados: { nombre: 'Comandos propios', descripcion: 'Los comandos de respuesta que creaste vos.' },
   respuestas: { nombre: 'Respuestas automáticas', descripcion: 'Contestar solo cuando alguien escribe ciertas palabras.' },
+  conversiones: { nombre: 'Conversiones', descripcion: 'Pasar un sticker a imagen (/imagen) y un video a mensaje circular (/circular).' },
+  grupos_admin: { nombre: 'Administrar grupos', descripcion: 'Sacar gente del grupo (/kill) y aceptar solicitudes (/admitir). Solo los admins del grupo.' },
+  mica: { nombre: 'Mica (IA)', descripcion: 'Asistente con inteligencia artificial (/mica), con preguntas por día para cada persona.' },
 }
+
+/** Tonos de Mica: la personalidad de cada uno está en mica.js. Acá solo los nombres, para el panel. */
+export const TONOS_MICA = { normal: 'Normal', enojada: 'Enojada', loca: 'Loca' }
 
 /**
  * Comandos que trae el bot. `nombres` son los que ya entiende (sin la barra); desde el panel se les
@@ -39,13 +45,18 @@ export const COMANDOS = {
   bot: { modulo: null, nombres: ['bot'], descripcion: 'Administrar el bot desde WhatsApp (dueño y administradores).', fijo: true },
   s: { modulo: null, modulos: ['stickers', 'stickers_video', 'stickers_texto'], nombres: ['s', 'sticker', 'stiker', 'stickers'], argumento: '<foto, video o texto>', descripcion: 'Hacer un sticker con la foto, el video o el texto.' },
   sa: { modulo: 'stickers_audio', nombres: ['sa', 'sticker-audio', 'con-sonido'], argumento: '<video con sonido>', descripcion: 'Sticker animado de hasta 12 s con el audio del video.' },
-  buscar: { modulo: 'descargas', nombres: ['buscar'], argumento: '[canción]', descripcion: 'Buscar una canción y recibirla como audio.' },
+  buscar: { modulo: 'descargas', nombres: ['buscar', 'play', 'musica', 'música'], argumento: '[canción]', descripcion: 'Buscar una canción y recibirla como audio.' },
   'youtube-m': { modulo: 'descargas', nombres: ['youtube-m', 'yt-m'], argumento: '[nombre o enlace]', descripcion: 'Bajar solo el audio de un video de YouTube.' },
   youtube: { modulo: 'descargas', nombres: ['youtube', 'yt'], argumento: '[nombre o enlace]', descripcion: 'Bajar un video de YouTube.' },
-  ins: { modulo: 'descargas', nombres: ['ins', 'insta', 'instagram', 'ig'], argumento: '[enlace]', descripcion: 'Bajar el video de Instagram, TikTok u otra página.' },
+  ins: { modulo: 'descargas', nombres: ['ins', 'insta', 'instagram', 'ig', 'tiktok', 'tt'], argumento: '[enlace]', descripcion: 'Bajar el video de Instagram, TikTok u otra página.' },
   bf: { modulo: 'buscador', nombres: ['bf'], argumento: '[foto|gif|dibujo|png] [búsqueda]', descripcion: 'Buscar una imagen. «/bf otra» manda otra de la última búsqueda.' },
   gif: { modulo: 'buscador', nombres: ['gif'], argumento: '[búsqueda]', descripcion: 'Buscar un GIF.' },
   foto: { modulo: 'foto', nombres: ['foto', 'perfil'], argumento: '<@mención>', descripcion: 'Ver la foto de perfil de alguien.' },
+  imagen: { modulo: 'conversiones', nombres: ['imagen', 'toimg', 'toimage'], argumento: '<respondiendo a un sticker>', descripcion: 'Pasar un sticker a imagen.' },
+  circular: { modulo: 'conversiones', nombres: ['circular', 'circulo', 'ptv'], argumento: '<video o enlace>', descripcion: 'Convertir un video en mensaje circular.' },
+  kill: { modulo: 'grupos_admin', nombres: ['kill', 'sacar', 'expulsar', 'kick'], argumento: '<@mención>', descripcion: 'Sacar a alguien del grupo (solo admins del grupo).' },
+  admitir: { modulo: 'grupos_admin', nombres: ['admitir', 'aceptar'], argumento: '[número]', descripcion: 'Aceptar las solicitudes para entrar al grupo, o agregar un número.' },
+  mica: { modulo: 'mica', nombres: ['mica'], argumento: '[enojada|loca] <pregunta>', descripcion: 'Preguntarle algo a Mica, la asistente con IA.' },
   economia: { modulo: 'juegos', nombres: ['saldo', 'diario', 'trabajar', 'crimen', 'caraocruz', 'ruleta', 'depositar', 'retirar', 'pagar', 'robar', 'top', 'economia'], descripcion: 'Los comandos de monedas y juegos (ver /ayuda).', sinAlias: true },
 }
 
@@ -162,6 +173,10 @@ export function deFabrica() {
     respuestas: [],
     buscador: { resultados: 60, memoria: 300, filtro: 'off', tipoPorDefecto: 'todo' },
     registro: { maximo: 3000 },
+    mica: { cupoDiario: 5, tonoPorDefecto: 'normal' },
+    // cómo se presenta el bot: su nombre (también el de la IA, que contesta a /mica y a /<nombre>)
+    // y lo que manda arriba de /ayuda: un saludo y una imagen o GIF de la galería
+    presentacion: { nombre: 'Mica', saludo: '', medio: '' },
   }
 }
 
@@ -441,6 +456,15 @@ export function normalizar(entrada) {
       tipoPorDefecto: unoDe(b.tipoPorDefecto, Object.keys(TIPOS_BUSQUEDA), 'todo'),
     },
     registro: { maximo: Math.round(numero(reg.maximo, 100, 20000, fabrica.registro.maximo)) },
+    mica: {
+      cupoDiario: Math.round(numero(esObjeto(c.mica) ? c.mica.cupoDiario : undefined, 1, 100, fabrica.mica.cupoDiario)),
+      tonoPorDefecto: unoDe(esObjeto(c.mica) ? c.mica.tonoPorDefecto : undefined, Object.keys(TONOS_MICA), 'normal'),
+    },
+    presentacion: {
+      nombre: nombreDelBot(esObjeto(c.presentacion) ? c.presentacion.nombre : undefined),
+      saludo: texto(esObjeto(c.presentacion) ? c.presentacion.saludo : undefined, 1000).trim(),
+      medio: referenciaMedio(esObjeto(c.presentacion) ? c.presentacion.medio : undefined),
+    },
   }
   if (!Array.isArray(h.dias)) salida.general.horario.dias = fabrica.general.horario.dias
 
@@ -486,7 +510,11 @@ export function normalizar(entrada) {
   const ocupados = new Set(nombresDelBot(salida))
   const ids = new Set()
   for (const p of lista(Array.isArray(c.personalizados) ? c.personalizados : fabrica.personalizados, 200, personalizado)) {
-    if (ids.has(p.id) || ocupados.has(p.nombre)) continue
+    if (ids.has(p.id)) continue
+    // Si el bot sumó un comando con el mismo nombre (pasó con /mica, /kill, /imagen…), el propio no se
+    // pierde: pasa a llamarse /nombre-propio (o /nombre-propio2…).
+    if (ocupados.has(p.nombre)) p.nombre = nombreLibre(p.nombre, ocupados)
+    if (!p.nombre) continue
     p.alias = p.alias.filter((a) => !ocupados.has(a))
     ids.add(p.id)
     for (const n of [p.nombre, ...p.alias]) ocupados.add(n)
@@ -500,6 +528,16 @@ export function normalizar(entrada) {
     salida.respuestas.push(r)
   }
   return salida
+}
+
+/** Un nombre de comando que no esté ocupado, a partir de otro: «kill» -> «kill-propio», «kill-propio2»… */
+function nombreLibre(nombre, ocupados) {
+  for (let i = 1; i < 100; i++) {
+    const sufijo = i === 1 ? '-propio' : `-propio${i}`
+    const n = limpiarNombreComando(nombre.slice(0, 24 - sufijo.length) + sufijo)
+    if (n && !ocupados.has(n)) return n
+  }
+  return null
 }
 
 /** Todos los nombres que ya usa el bot (los propios y sus alias): no se pueden repetir. */
@@ -619,6 +657,19 @@ function partirRuta(ruta) {
 }
 
 /** El comando propio o del bot que se escribe así (sin barra), o null. */
+/** El nombre con que se presenta el bot: letras, números y espacios, hasta 20. Vacío -> «Mica». */
+export function nombreDelBot(x) {
+  const n = typeof x === 'string' ? x.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20) : ''
+  return n || 'Mica'
+}
+
+/** La palabra para hablarle por su nombre («Mika» -> "mika"), o '' si es mica o ya la usa otro comando. */
+export function palabraDelBot(config) {
+  const p = String(config?.presentacion?.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24)
+  if (!p || p === 'mica' || buscarComando(config, p)) return ''
+  return p
+}
+
 export function buscarComando(config, nombre) {
   const n = String(nombre || '').toLowerCase()
   for (const p of config.personalizados) {

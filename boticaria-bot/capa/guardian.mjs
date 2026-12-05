@@ -14,7 +14,7 @@ import { execFile, spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { crearConsola } from './consola.mjs'
-import { COMANDOS, CATEGORIAS_GIF, FILTROS_CONTENIDO, MODULOS, NIVELES, PERMISOS_ADMIN, TIPOS_BUSQUEDA, cambiarRuta, deFabrica, normalizar, problemas } from '../bot/config.js'
+import { COMANDOS, CATEGORIAS_GIF, FILTROS_CONTENIDO, MODULOS, NIVELES, PERMISOS_ADMIN, TIPOS_BUSQUEDA, TONOS_MICA, cambiarRuta, deFabrica, normalizar, problemas } from '../bot/config.js'
 import { createHash } from 'node:crypto'
 import * as Paquete from '../bot/paquete.js' // exportar e importar archivos .boticaria
 
@@ -26,6 +26,9 @@ const SESION = path.join(DATOS, 'sesion') // el bot usa la carpeta "sesion" de d
 const ARCHIVO_CLAVE = path.join(DATOS, 'clave')
 const ARCHIVO_VINCULO = path.join(DATOS, 'vinculado.json')
 const ARCHIVO_CONFIG = path.join(DATOS, 'config.json') // lo que se cambia desde el panel
+// La clave de la IA de Mica va aparte: nunca vuelve al panel, no está en config.json ni en las copias de seguridad.
+// El bot la lee de su carpeta de trabajo (que es DATOS) con el nombre «mica-clave».
+const ARCHIVO_CLAVE_MICA = path.join(DATOS, 'mica-clave')
 const ARCHIVO_ACTIVIDAD = path.join(DATOS, 'actividad.jsonl') // historial que se ve en el panel
 const ARCHIVO_CONOCIDOS = path.join(DATOS, 'conocidos.json') // personas y grupos que usaron el bot
 const MEDIOS = path.join(DATOS, 'medios') // imágenes subidas desde el panel
@@ -391,14 +394,14 @@ function guardarConfig(nueva) {
 
 /** Qué partes cambiaron, en palabras (para el historial). */
 function queCambio(antes, despues) {
-  const nombres = { general: 'ajustes generales', usuarios: 'personas', grupos: 'grupos', modulos: 'módulos', comandos: 'comandos del bot', personalizados: 'comandos propios', plantillas: 'efectos', respuestas: 'respuestas automáticas', buscador: 'buscador', registro: 'historial' }
+  const nombres = { general: 'ajustes generales', usuarios: 'personas', grupos: 'grupos', modulos: 'módulos', comandos: 'comandos del bot', personalizados: 'comandos propios', plantillas: 'efectos', respuestas: 'respuestas automáticas', buscador: 'buscador', registro: 'historial', mica: 'Mica' }
   return Object.keys(nombres).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(despues[k])).map((k) => nombres[k])
 }
 
 async function leerConfig() {
   return {
     config: configuracion,
-    catalogo: { modulos: MODULOS, comandos: COMANDOS, permisos: PERMISOS_ADMIN, niveles: NIVELES, tiposBusqueda: TIPOS_BUSQUEDA, categoriasGif: CATEGORIAS_GIF, filtros: FILTROS_CONTENIDO },
+    catalogo: { modulos: MODULOS, comandos: COMANDOS, permisos: PERMISOS_ADMIN, niveles: NIVELES, tiposBusqueda: TIPOS_BUSQUEDA, categoriasGif: CATEGORIAS_GIF, filtros: FILTROS_CONTENIDO, tonosMica: TONOS_MICA },
   }
 }
 
@@ -425,6 +428,29 @@ async function configDeFabrica() {
   const guardada = guardarConfig({ ...deFabrica(), revision: configuracion.revision + 1 })
   anotarActividad({ tipo: 'config', texto: 'Se volvió a la configuración de fábrica desde la boticaria.' })
   return { config: guardada }
+}
+
+/** Si hay clave de Mica guardada (nunca se devuelve la clave). */
+async function estadoMica() {
+  let tieneClave = false
+  try {
+    tieneClave = fs.readFileSync(ARCHIVO_CLAVE_MICA, 'utf8').trim().length > 0
+  } catch {}
+  return { tieneClave }
+}
+
+/** Guarda la clave de Groq que se pega en el panel. Vacía: la borra. */
+async function guardarClaveMica({ clave }) {
+  const texto = String(clave ?? '').trim()
+  if (!texto) {
+    fs.rmSync(ARCHIVO_CLAVE_MICA, { force: true })
+    anotarActividad({ tipo: 'config', texto: 'Se borró la clave de Mica desde la boticaria.' })
+    return { tieneClave: false }
+  }
+  if (!/^[A-Za-z0-9_\-.]{20,200}$/.test(texto)) throw new Aviso(400, 'clave_mica', 'Esa clave no parece de Groq: tiene que ser una sola palabra larga, sin espacios (empieza con gsk_).')
+  fs.writeFileSync(ARCHIVO_CLAVE_MICA, `${texto}\n`, { mode: 0o600 })
+  anotarActividad({ tipo: 'config', texto: 'Se guardó una clave nueva para Mica desde la boticaria.' })
+  return { tieneClave: true }
 }
 
 /** Cambios pedidos desde WhatsApp con /bot (el bot ya revisó que la persona puede hacerlos). */
@@ -533,12 +559,24 @@ try {
   if (leidos?.usuarios && leidos?.grupos) conocidos = leidos
 } catch {}
 let guardarConocidos = null
+let pendienteDesde = 0 // cuándo quedó el primer cambio sin guardar
+let revisarTope = true // el tope de personas solo se revisa al arrancar o cuando entra alguien nuevo
+
+function escribirConocidos() {
+  clearTimeout(guardarConocidos)
+  guardarConocidos = null
+  pendienteDesde = 0
+  try {
+    fs.writeFileSync(ARCHIVO_CONOCIDOS, JSON.stringify(conocidos), { mode: 0o600 })
+  } catch {}
+}
 
 function sumarConocido({ usuario, grupo }) {
   const ahora = Date.now()
   if (usuario && (usuario.numero || usuario.jid)) {
     const clave = String(usuario.numero || usuario.jid).slice(0, 60)
     const antes = conocidos.usuarios[clave] || { usos: 0 }
+    if (!conocidos.usuarios[clave]) revisarTope = true
     conocidos.usuarios[clave] = { numero: String(usuario.numero || '').slice(0, 20), jid: String(usuario.jid || '').slice(0, 60), nombre: String(usuario.nombre || antes.nombre || '').slice(0, 60), visto: ahora, usos: antes.usos + 1 }
   }
   if (grupo?.jid) {
@@ -548,14 +586,19 @@ function sumarConocido({ usuario, grupo }) {
     if (grupo.nombre && g && g.nombre !== grupo.nombre) guardarConfig(cambiarRuta(configuracion, `grupos.${grupo.jid}.nombre`, grupo.nombre))
   }
   // como mucho 2000 personas: se olvidan las que hace más que no usan el bot
-  const usuarios = Object.entries(conocidos.usuarios)
-  if (usuarios.length > 2000) conocidos.usuarios = Object.fromEntries(usuarios.sort((a, b) => b[1].visto - a[1].visto).slice(0, 2000))
-  clearTimeout(guardarConocidos)
-  guardarConocidos = setTimeout(() => {
-    try {
-      fs.writeFileSync(ARCHIVO_CONOCIDOS, JSON.stringify(conocidos), { mode: 0o600 })
-    } catch {}
-  }, 3000)
+  if (revisarTope) {
+    revisarTope = false
+    const usuarios = Object.entries(conocidos.usuarios)
+    if (usuarios.length > 2000) conocidos.usuarios = Object.fromEntries(usuarios.sort((a, b) => b[1].visto - a[1].visto).slice(0, 2000))
+  }
+  // se guarda 3 s después del último cambio, pero si el primer cambio sin guardar tiene más de 30 s, se guarda ya
+  if (!pendienteDesde) pendienteDesde = ahora
+  if (ahora - pendienteDesde >= 30000) {
+    escribirConocidos()
+  } else {
+    clearTimeout(guardarConocidos)
+    guardarConocidos = setTimeout(escribirConocidos, 3000)
+  }
 }
 
 async function verConocidos() {
@@ -618,24 +661,49 @@ function archivoDeMedio(id) {
   return null
 }
 
+/** Solo los primeros bytes del archivo: alcanzan para el tipo y las medidas, sin leer un video entero. */
+function leerCabeza(archivo, bytes = 65536) {
+  const fd = fs.openSync(archivo, 'r')
+  try {
+    const buf = Buffer.alloc(Math.min(bytes, fs.statSync(archivo).size))
+    const leidos = fs.readSync(fd, buf, 0, buf.length, 0)
+    return buf.subarray(0, leidos)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+/** Tipo, tamaño y medidas de un archivo de la galería (null si no es una imagen ni un video). */
+function infoDeArchivo(archivo) {
+  const bytes = fs.statSync(archivo).size
+  let cabeza = leerCabeza(archivo)
+  const t = tipoDeImagen(cabeza)
+  if (!t) return null
+  let m = medidas(cabeza, t.ext)
+  // un JPEG con un EXIF muy grande puede tener el SOF más allá de la cabeza: en ese caso se lee entero
+  if (t.ext === 'jpg' && m.ancho === undefined && cabeza.length < bytes) {
+    cabeza = fs.readFileSync(archivo)
+    m = medidas(cabeza, 'jpg')
+  }
+  return { t, bytes, m }
+}
+
 async function listarMedios() {
   const indice = indiceMedios()
   const medios = []
   try {
     for (const f of fs.readdirSync(RECURSOS)) {
-      const b = fs.readFileSync(path.join(RECURSOS, f))
-      const t = tipoDeImagen(b)
-      if (t) medios.push({ id: `rec:${f}`, nombre: f.replace(/\.[^.]+$/, ''), tipo: t.tipo, bytes: b.length, fecha: null, deFabrica: true, ...medidas(b, t.ext) })
+      const info = infoDeArchivo(path.join(RECURSOS, f))
+      if (info) medios.push({ id: `rec:${f}`, nombre: f.replace(/\.[^.]+$/, ''), tipo: info.t.tipo, bytes: info.bytes, fecha: null, deFabrica: true, ...info.m })
     }
   } catch {}
   for (const f of fs.readdirSync(MEDIOS)) {
     if (f.endsWith('.json') || f.endsWith('.tmp')) continue
     const id = f.replace(/\.[^.]+$/, '')
-    const info = indice[id] || {}
-    const b = fs.readFileSync(path.join(MEDIOS, f))
-    const t = tipoDeImagen(b)
-    if (!t) continue
-    medios.push({ id: `med:${id}`, nombre: info.nombre || id, tipo: t.tipo, bytes: b.length, fecha: info.fecha || null, ...medidas(b, t.ext) })
+    const meta = indice[id] || {}
+    const info = infoDeArchivo(path.join(MEDIOS, f))
+    if (!info) continue
+    medios.push({ id: `med:${id}`, nombre: meta.nombre || id, tipo: info.t.tipo, bytes: info.bytes, fecha: meta.fecha || null, ...info.m })
   }
   return { medios }
 }
@@ -668,6 +736,7 @@ function usosDeMedio(id) {
     if (p.respuesta.medio === id || p.efecto.fija === id) usos.push(`el comando /${p.nombre}`)
   }
   for (const r of configuracion.respuestas) if (r.medio === id || (r.medios || []).includes(id)) usos.push(`la respuesta «${r.nombre}»`)
+  if (configuracion.presentacion?.medio === id) usos.push('la presentación de /ayuda (Ajustes)')
   for (const pl of configuracion.plantillas) {
     if (pl.versiones.some((v) => v.capas.some((c) => c.medio === id))) usos.push(`el efecto «${pl.nombre}»`)
   }
@@ -903,6 +972,8 @@ const RUTAS = {
   'GET /config': leerConfig,
   'PUT /config': escribirConfig,
   'POST /config/fabrica': configDeFabrica,
+  'GET /mica': estadoMica,
+  'POST /mica/clave': guardarClaveMica,
   'GET /medios': listarMedios,
   'GET /medio': verMedio,
   'POST /medios': subirMedio,

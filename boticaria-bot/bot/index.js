@@ -11,13 +11,13 @@ import makeWASocket, {
   normalizeMessageContent,
   useMultiFileAuthState,
 } from 'plogme'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { format } from 'node:util'
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import sharp from 'sharp'
 import { anotar, atender as atenderPedido, cambiar, conocer, config } from './ajustes.js'
-import { COMANDOS, MODULOS, PERMISOS_ADMIN, TIPOS_BUSQUEDA, buscarComando, limpiarNombreComando, normalizar } from './config.js'
+import { COMANDOS, MODULOS, PERMISOS_ADMIN, TIPOS_BUSQUEDA, buscarComando, limpiarNombreComando, normalizar, palabraDelBot } from './config.js'
 import { SEGUNDOS_ANIMADO, aplicarEfecto, aplicarEfectoAnimado, cargarMedio, esVideo, tieneCapaAnimada, tieneCapaDeVideo, versionEnUso } from './efectos.js'
 import { cita, codigo, cursiva, negrita, plano } from './formato.js'
 import { AYUDA_ECONOMIA, comandoDeEconomia, economia } from './economia.js'
@@ -26,6 +26,10 @@ import { gifAVideo, videoDeInteraccion } from './interacciones.js'
 import { alAzar, atiende, elegirRespuesta, esAdminODueno, moduloDePropio, puedeUsar, quienEs, rellenar, tienePermiso } from './reglas.js'
 import { audioDelVideo, stickerAnimado, stickerAnimadoConSonido, stickerEstatico, stickerTexto } from './sticker.js'
 import { descargar } from './youtube.js'
+import { aCircular } from './circular.js'
+import { esStickerAnimado, stickerAImagen } from './convertir.js'
+import { admitir, expulsar, gifDeExpulsion } from './grupo.js'
+import { preguntarAMica, separarTono } from './mica.js'
 
 const logger = pino({ level: 'silent' })
 const CARPETA_SESION = 'sesion'
@@ -40,12 +44,19 @@ const CMD_BOT = /^[\/!.]\s*bot(?:\s+([\s\S]*))?$/i
 // /s es el comando; /stiker y /sticker (con o sin -s / -m) siguen valiendo y hacen lo mismo.
 export const CMD_STICKER = /^[\/!.]\s*(?:s|sti(?:c)?ker(?:s)?(?:[\s\-_]*[sm])?)(?=[\s*_.]|$)/i
 export const CMD_STICKER_AUDIO = /^[\/!.]\s*(?:sa|stikers?audio|sticker-?audio|con-?sonido)(?=[\s*_.]|$)/i
-const CMD_BUSCAR = /^[\/!.]\s*buscar(?:\s+([\s\S]*))?$/i
-const CMD_INSTAGRAM = /^[\/!.]\s*(?:ins|insta|instagram|ig)(?:\s+([\s\S]*))?$/i
-const CMD_BF = /^[\/!.]\s*bf(?:\s+([\s\S]*))?$/i
+const CMD_BUSCAR = /^[\/!.]\s*(?:buscar|play|m[uú]sica)(?:\s+([\s\S]*))?$/i
+const CMD_INSTAGRAM = /^[\/!.]\s*(?:ins|insta|instagram|ig|tiktok|tt|descargar)(?:\s+([\s\S]*))?$/i
+// /descargar y /buscarfoto no están en COMANDOS.nombres a propósito: config.js borra los comandos propios
+// que chocan con esos nombres, y alguien podía tener uno así. Un comando propio con ese nombre gana.
+const CMD_BF = /^[\/!.]\s*(?:bf|buscarfoto)(?:\s+([\s\S]*))?$/i
 const CMD_GIF = /^[\/!.]\s*gifs?(?:\s+([\s\S]*))?$/i
 const CMD_FOTO = /^[\/!.]\s*(?:foto|perfil)(?:\s+([\s\S]*))?$/i
 const CMD_YOUTUBE = /^[\/!.]\s*(?:youtube|yt)(?:[\-_]\s*(m))?(?:\s+([\s\S]*))?$/i
+const CMD_IMAGEN = /^[\/!.]\s*(?:imagen|toimg|toimage)(?:\s+([\s\S]*))?$/i
+const CMD_CIRCULAR = /^[\/!.]\s*(?:circular|c[ií]rculo|ptv)(?:\s+([\s\S]*))?$/i
+const CMD_KILL = /^[\/!.]\s*(?:kill|sacar|expulsar|kick)(?:\s+([\s\S]*))?$/i
+const CMD_ADMITIR = /^[\/!.]\s*(?:admitir|aceptar)(?:\s+([\s\S]*))?$/i
+const CMD_MICA = /^[\/!.]\s*mica(?:\s+([\s\S]*))?$/i
 
 /** Qué comando del bot es el texto: { id, r } (r = lo que encontró la expresión), o null. */
 export function identificar(texto) {
@@ -58,6 +69,11 @@ export function identificar(texto) {
   if ((r = texto.match(CMD_BUSCAR))) return { id: 'buscar', r }
   if ((r = texto.match(CMD_INSTAGRAM))) return { id: 'ins', r }
   if ((r = texto.match(CMD_YOUTUBE))) return { id: r[1] ? 'youtube-m' : 'youtube', r }
+  if ((r = texto.match(CMD_IMAGEN))) return { id: 'imagen', r }
+  if ((r = texto.match(CMD_CIRCULAR))) return { id: 'circular', r }
+  if ((r = texto.match(CMD_KILL))) return { id: 'kill', r }
+  if ((r = texto.match(CMD_ADMITIR))) return { id: 'admitir', r }
+  if ((r = texto.match(CMD_MICA))) return { id: 'mica', r }
   if (CMD_STICKER_AUDIO.test(texto)) return { id: 'sa', r: [] }
   if (CMD_STICKER.test(texto)) return { id: 's', r: [] }
   if (comandoDeEconomia(texto)) return { id: 'economia', r: [] }
@@ -74,6 +90,7 @@ export const palabraDe = (texto) => texto.match(/^[\/!.]\s*([^\s*_~`]+)/)?.[1]?.
 export function traducirAlias(cfg, texto) {
   const palabra = palabraDe(texto)
   if (!palabra) return texto
+  if (palabra === palabraDelBot(cfg)) return texto.replace(/^([\/!.]\s*)[^\s*_~`]+/, (todo, inicio) => `${inicio}mica`)
   for (const [id, info] of Object.entries(COMANDOS)) {
     if (cfg.comandos[id]?.alias.includes(palabra)) {
       return texto.replace(/^([\/!.]\s*)[^\s*_~`]+/, (todo, inicio) => `${inicio}${info.nombres[0]}`)
@@ -123,15 +140,29 @@ export function ayudaPara(cfg, quien = { nivel: 'todos' }) {
   st.push(...fila('sa', ['sa', 'sticker-audio', 'con-sonido'], '<video con sonido>', 'Hacer un sticker animado de hasta 12 s con el audio del video.'))
   agregar('Stickers', 'Comandos para crear stickers con tus fotos, videos o textos.', st)
   agregar('Música', 'Comandos para bajar canciones.', [
-    ...fila('buscar', ['buscar'], '[nombre de la canción]', 'Buscar una canción y recibirla como audio.'),
+    ...fila('buscar', ['buscar', 'play'], '[nombre de la canción]', 'Buscar una canción y recibirla como audio.'),
     ...fila('youtube-m', ['youtube-m', 'yt-m'], '[nombre o enlace]', 'Bajar solo el audio de un video de YouTube.'),
   ])
   agregar('Videos', 'Comandos para bajar videos de YouTube y de otras páginas.', [
     ...fila('youtube', ['youtube', 'yt'], '[nombre o enlace]', 'Bajar un video de YouTube.'),
-    ...fila('ins', ['ins', 'insta', 'instagram', 'ig'], '[enlace]', 'Bajar el video de Instagram, TikTok u otra página.'),
+    ...fila('ins', ['ins', 'insta', 'instagram', 'ig', 'tiktok', 'descargar'], '[enlace]', 'Bajar el video de Instagram, TikTok u otra página.'),
+  ])
+  agregar('Conversiones', 'Pasar stickers y videos a otro formato.', [
+    ...fila('imagen', ['imagen'], '<respondiendo a un sticker>', 'Recibir el sticker como imagen.'),
+    ...fila('circular', ['circular'], '<video o enlace>', 'Convertir un video en mensaje circular (hasta 2 minutos).'),
+  ])
+  const palabraIA = palabraDelBot(cfg)
+  const llamarIA = palabraIA || 'mica'
+  agregar(cfg.presentacion.nombre, 'Una asistente con inteligencia artificial. Contesta corto y tiene un límite de preguntas por día.', [
+    ...fila('mica', palabraIA ? [palabraIA, 'mica'] : ['mica'], '<pregunta>', 'Preguntarle lo que quieras.'),
+    ...fila('mica', [`${llamarIA} enojada`, `${llamarIA} loca`], '<pregunta>', 'Lo mismo, pero con otro humor.'),
+  ])
+  agregar('Grupo', 'Solo para los administradores del grupo. El bot tiene que ser admin.', [
+    ...fila('kill', ['kill', 'sacar'], '<@mención>', 'Sacar a alguien del grupo.'),
+    ...fila('admitir', ['admitir'], '[número]', 'Aceptar las solicitudes para entrar, o agregar un número.'),
   ])
   agregar('Imágenes', 'Comandos para buscar imágenes, GIF y fotos de perfil.', [
-    ...fila('bf', ['bf'], '[lo que quieras buscar]', 'Recibir una imagen al azar de esa búsqueda, sin repetir.'),
+    ...fila('bf', ['bf', 'buscarfoto'], '[lo que quieras buscar]', 'Recibir una imagen al azar de esa búsqueda, sin repetir.'),
     ...fila('bf', ['bf'], 'gif | dibujo | png | foto [búsqueda]', 'Buscar solo ese tipo de imagen. Ejemplo: /bf dibujo gato'),
     ...fila('bf', ['bf otra'], '', 'Otra imagen de tu última búsqueda.'),
     ...fila('gif', ['gif'], '[búsqueda]', 'Recibir un GIF animado.'),
@@ -286,6 +317,10 @@ setInterval(() => {
   }
   for (const [id, visto] of idsVistos) {
     if (ahora - visto >= RECORDAR_MS) idsVistos.delete(id)
+  }
+  // quién ya se le contó al guardián: con un día basta, después se puede volver a contar
+  for (const [clave, visto] of vistos) {
+    if (ahora - visto >= 24 * 3600 * 1000) vistos.delete(clave)
   }
 }, RECORDAR_MS).unref()
 
@@ -764,9 +799,88 @@ async function bajarDeYoutube({ sock, m, chat, responder }, tipo, pedido) {
   }
 }
 
+// ---------- conversiones, grupo y Mica ----------
+
+const bajarDeWhatsApp = (sock, mensaje, ms, queCosa) =>
+  conLimite(downloadMediaMessage(mensaje, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }), ms, `WhatsApp tardó demasiado en entregar ${queCosa}.`)
+
+/** /imagen: el sticker al que se respondió, como imagen (PNG con transparencia). */
+async function convertirAImagen({ sock, m, contenido, responder }) {
+  const medio = buscarMedio(m, contenido)
+  if (!medio?.mensaje?.message?.stickerMessage) {
+    return responder({ text: [negrita('Respondé a un sticker'), 'Mantené apretado el sticker, tocá «Responder» y escribí /imagen.'].join('\n') })
+  }
+  const webp = await bajarDeWhatsApp(sock, medio.mensaje, 60000, 'el sticker')
+  const animado = await esStickerAnimado(webp)
+  const { buffer, mimetype } = await stickerAImagen(webp)
+  await responder({ image: buffer, mimetype, caption: animado ? cursiva('Es el primer cuadro: una imagen no se puede mover.') : undefined })
+}
+
+/** /circular: un video (mandado, respondido o de un enlace) como mensaje circular. */
+async function hacerCircular({ sock, m, contenido, responder }, escrito) {
+  const enlace = escrito.match(/https?:\/\/\S+/)?.[0]
+  let video
+  if (enlace) {
+    video = (await descargar(enlace, 'enlace')).buffer
+  } else {
+    const medio = buscarMedio(m, contenido)
+    if (!medio || medio.tipo !== 'video') {
+      return responder({ text: [negrita('Falta el video'), 'Mandá /circular junto con un video, respondiendo a uno, o con un enlace:', '/circular https://...'].join('\n') })
+    }
+    video = await bajarDeWhatsApp(sock, medio.mensaje, 120000, 'el video')
+  }
+  await responder({ video: await aCircular(video), ptv: true })
+}
+
+/** /kill: saca a alguien del grupo; si salió bien, va con el GIF de recursos/kill. */
+async function comandoExpulsar({ sock, m, contenido, grupo, responder }, escrito, quien) {
+  const r = await expulsar({ sock, m, contenido, grupo, texto: escrito, esDuenoBot: quien.nivel === 'dueno' })
+  const gif = r.ok ? gifDeExpulsion() : null
+  if (gif) {
+    try {
+      return await responder({ video: readFileSync(gif), gifPlayback: true, mimetype: 'video/mp4', caption: r.text, mentions: r.mentions })
+    } catch {} // sin el GIF, va solo el texto
+  }
+  return responder({ text: r.text, mentions: r.mentions })
+}
+
+/** /mica [tono] pregunta. La clave la guarda el panel en «mica-clave» (fuera de la config). */
+async function comandoMica({ responder }, escrito, quien) {
+  const cfg = config()
+  const { tono, pregunta } = separarTono(escrito)
+  const r = await preguntarAMica({
+    pregunta, tono,
+    usuarioId: quien.numeros[0] || quien.jids[0] || '',
+    sinLimite: quien.nivel === 'dueno',
+    ajustes: { cupoDiario: cfg.mica.cupoDiario, tonoPorDefecto: cfg.mica.tonoPorDefecto, zona: cfg.general.zona || undefined, nombre: cfg.presentacion.nombre, palabra: palabraDelBot(cfg) || 'mica' },
+  })
+  return responder({ text: r.texto })
+}
+
 // ---------- comandos propios ----------
 
 const arroba = (jid) => `@${String(jid).split('@')[0].split(':')[0]}`
+
+// WhatsApp corta los pies de foto largos: si saludo + lista no entran, va la imagen con el saludo y la lista aparte
+const MAX_PIE = 1000
+
+/** /ayuda: el saludo de la presentación (con su imagen o GIF, si tiene) y la lista de comandos. */
+async function mandarAyuda({ m, responder }, cfg, quien) {
+  const lista = ayudaPara(cfg, quien)
+  const { nombre, saludo, medio } = cfg.presentacion
+  const hola = saludo ? rellenar(saludo, { autor: plano(m.pushName) || 'alguien', bot: nombre }) : ''
+  const junto = hola ? `${hola}\n\n${lista}` : lista
+  if (!medio) return responder({ text: junto })
+  try {
+    if (junto.length <= MAX_PIE) return await mandarMedio(responder, medio, junto)
+    await mandarMedio(responder, medio, hola || undefined)
+  } catch (error) {
+    // la imagen se borró o no se pudo convertir: la ayuda sale igual, sin imagen
+    console.error(`[${hora()}] /ayuda sin imagen: ${error?.message || error}`)
+    return responder({ text: junto })
+  }
+  return responder({ text: lista })
+}
 
 /** Manda una imagen o GIF de la galería del panel. */
 async function mandarMedio(responder, referencia, caption, mentions = []) {
@@ -996,9 +1110,10 @@ async function personaDe(sock, m) {
 }
 
 const nombresDeGrupo = new Map() // jid -> { nombre, cuando }
+const VENCE_NOMBRE_GRUPO_MS = 6 * 3600 * 1000
 async function nombreDeGrupo(sock, jid) {
   const guardado = nombresDeGrupo.get(jid)
-  if (guardado && Date.now() - guardado.cuando < 6 * 3600 * 1000) return guardado.nombre
+  if (guardado && Date.now() - guardado.cuando < VENCE_NOMBRE_GRUPO_MS) return guardado.nombre
   try {
     const datos = await conLimite(sock.groupMetadata(jid), 10000, 'sin respuesta')
     nombresDeGrupo.set(jid, { nombre: datos?.subject || '', cuando: Date.now() })
@@ -1172,7 +1287,7 @@ async function ejecutar(ctx, pedido, texto, quien) {
   const r = pedido.r
   switch (pedido.id) {
     case 'ayuda':
-      return responder({ text: ayudaPara(cfg, quien) })
+      return mandarAyuda(ctx, cfg, quien)
     case 'bot':
       return comandoBot(ctx, r[1] || '', quien)
     case 'economia': {
@@ -1202,6 +1317,16 @@ async function ejecutar(ctx, pedido, texto, quien) {
     case 'youtube':
     case 'youtube-m':
       return conAviso(sock, chat, () => bajarDeYoutube(ctx, pedido.id === 'youtube-m' ? 'musica' : 'video', r[2] || ''))
+    case 'imagen':
+      return conAviso(sock, chat, () => convertirAImagen(ctx))
+    case 'circular':
+      return conAviso(sock, chat, () => hacerCircular(ctx, r[1] || ''))
+    case 'kill':
+      return comandoExpulsar(ctx, r[1] || '', quien)
+    case 'admitir':
+      return responder(await admitir({ sock, m, contenido, grupo: ctx.grupo, texto: r[1] || '', esDuenoBot: quien.nivel === 'dueno' }))
+    case 'mica':
+      return conAviso(sock, chat, () => comandoMica(ctx, r[1] || '', quien))
     case 'sa': {
       const escrito = texto.replace(CMD_STICKER_AUDIO, '').replace(/^[\s*_.]+/, '').trim()
       return conAviso(sock, chat, () => hacerSticker(ctx, escrito, true))
@@ -1323,6 +1448,25 @@ function arrancar() {
 if (!process.env.BOT_SIN_CONEXION) {
   // Lo que se ve en la ventana también queda en bot.log, para poder revisar después qué pasó.
   // Se saltea el volcado de claves de la sesión que imprime la librería ("Closing session").
+  // bot.log se escribe línea por línea de forma sincrónica a propósito: si el bot se cae, las últimas
+  // líneas (las que explican por qué) quedan guardadas. Para que no llene el teléfono se rota: si pasa
+  // de 2 MB se guarda como bot.log.1 y se empieza de nuevo. Se mira el tamaño al arrancar y cada 500 líneas.
+  const ARCHIVO_LOG = 'bot.log'
+  const MAX_LOG_BOT = 2 * 1024 * 1024
+  let lineasDesdeChequeo = 0
+  const rotarLog = () => {
+    try {
+      if (statSync(ARCHIVO_LOG).size > MAX_LOG_BOT) renameSync(ARCHIVO_LOG, `${ARCHIVO_LOG}.1`)
+    } catch {} // todavía no existe, o no se pudo: se sigue escribiendo igual
+  }
+  const escribirLog = (linea) => {
+    if (++lineasDesdeChequeo >= 500) {
+      lineasDesdeChequeo = 0
+      rotarLog()
+    }
+    appendFileSync(ARCHIVO_LOG, `${linea}\n`)
+  }
+  rotarLog()
   let ultimoAvisoDescifrado = 0
   for (const nivel of ['log', 'error']) {
     const original = console[nivel]
@@ -1338,7 +1482,7 @@ if (!process.env.BOT_SIN_CONEXION) {
           ultimoAvisoDescifrado = Date.now()
           linea = `[${hora()}] WhatsApp reentregó un mensaje que no se pudo descifrar (suele ser uno repetido)`
         }
-        appendFileSync('bot.log', `${linea}\n`)
+        escribirLog(linea)
       } catch {}
     }
   }

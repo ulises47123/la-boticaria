@@ -852,6 +852,7 @@ function mostrar(animar) {
   const vista = $('#vista')
   vista.textContent = ''
   $('#titulo').textContent = typeof def.titulo === 'function' ? def.titulo(actual.params) : t(def.titulo)
+  ponerChipEstado(actual.seccion === 'inicio')
   const boton = $('#atras')
   boton.textContent = ''
   boton.appendChild(icono(pila.length > 1 ? 'atras' : 'cerrar'))
@@ -872,6 +873,24 @@ function mostrar(animar) {
   }
 }
 
+/** Etiqueta de la cabecera (● ACTIVO, ● PAUSADO, ● APAGADO…), como en la app. Solo en el inicio. */
+function ponerChipEstado(ver) {
+  const chip = $('#chip-estado')
+  if (!chip) return
+  chip.classList.toggle('oculto', !ver)
+  if (!ver) return
+  const e = S.estado
+  let texto = t('APAGADO'), clase = ''
+  if (e && !e.soloPanel) {
+    if (e.estado === 'conectado') [texto, clase] = S.config.general.activo ? [t('ACTIVO'), 'verde'] : [t('PAUSADO'), 'ambar']
+    else if (e.estado === 'sin_vincular' || e.estado === 'sesion_cerrada') [texto, clase] = [t('FALTA VINCULAR'), 'cian']
+    else if (e.estado === 'error') [texto, clase] = [t('PROBLEMA'), 'rosa']
+    else [texto, clase] = [t('CONECTANDO'), 'cian']
+  }
+  chip.className = 'chip-estado ' + clase
+  chip.textContent = '● ' + texto
+}
+
 // ---------- secciones ----------
 
 const NOMBRES_ESTADO = {
@@ -886,18 +905,25 @@ const NOMBRES_ESTADO = {
   apagado: ['Apagado', ''],
 }
 
+// El inicio, ordenado por lo que más se usa: primero manejar el bot, después el contenido, al final el sistema.
 const MOSAICOS = [
-  ['comandos', 'comandos', 'Comandos', 'Prender, apagar y crear comandos'],
-  ['efectos', 'efectos', 'Efectos', 'Ponerle cosas encima a las fotos'],
-  ['respuestas', 'respuestas', 'Respuestas', 'Contestar solo a ciertas palabras'],
-  ['interacciones', 'interacciones', 'Interacciones', 'Abrazar, saludar… con un GIF'],
-  ['personas', 'personas', 'Personas', 'Dueños, administradores y bloqueos'],
-  ['grupos', 'grupos', 'Grupos', 'Dónde contesta el bot'],
-  ['modulos', 'modulos', 'Módulos', 'Partes del bot y si andan bien'],
-  ['buscador', 'buscador', 'Buscador', 'Imágenes y GIF del /bf'],
-  ['actividad', 'actividad', 'Actividad', 'Qué pasó y quién lo usó'],
-  ['ajustes', 'ajustes', 'Ajustes', 'Horario, galería y más'],
-  ['avanzado', 'consola', 'Avanzado', 'Consola de Termux'],
+  ['Manejar el bot', [
+    ['comandos', 'comandos', 'Comandos', 'Prender, apagar y crear comandos'],
+    ['grupos', 'grupos', 'Grupos', 'Dónde contesta el bot'],
+    ['personas', 'personas', 'Personas', 'Dueños, administradores y bloqueos'],
+    ['modulos', 'modulos', 'Módulos', 'Partes del bot y si andan bien'],
+  ]],
+  ['Contenido', [
+    ['efectos', 'efectos', 'Efectos', 'Ponerle cosas encima a las fotos'],
+    ['interacciones', 'interacciones', 'Interacciones', 'Abrazar, saludar… con un GIF'],
+    ['respuestas', 'respuestas', 'Respuestas', 'Contestar solo a ciertas palabras'],
+    ['buscador', 'buscador', 'Buscador', 'Imágenes y GIF del /bf'],
+  ]],
+  ['Sistema', [
+    ['ajustes', 'ajustes', 'Ajustes', 'Horario, galería y más'],
+    ['actividad', 'actividad', 'Actividad', 'Qué pasó y quién lo usó'],
+    ['avanzado', 'consola', 'Avanzado', 'Consola de Termux'],
+  ]],
 ]
 
 function dibujarInicio(v) {
@@ -925,19 +951,73 @@ function dibujarInicio(v) {
       return ok
     }, t('Bot activo')))
   v.appendChild(el('section', { class: 'tarjeta' }, estado, grande))
+  const pasos = tarjetaPrimerosPasos()
+  if (pasos) v.appendChild(pasos)
 
-  const grilla = el('div', { class: 'cuadricula' })
-  for (const [seccion, ic, titulo, sub] of MOSAICOS) {
-    grilla.appendChild(el('button', { type: 'button', class: 'mosaico', onclick: () => ir(seccion) },
-      el('span', { class: 'icono' }, icono(ic)), el('b', null, t(titulo)), el('small', null, t(sub))))
+  for (const [grupo, mosaicos] of MOSAICOS) {
+    v.appendChild(el('h2', { class: 'titulo-seccion' }, t(grupo)))
+    const grilla = el('div', { class: 'cuadricula' })
+    for (const [seccion, ic, titulo, sub] of mosaicos) {
+      grilla.appendChild(el('button', { type: 'button', class: 'mosaico', onclick: () => ir(seccion) },
+        el('span', { class: 'icono' }, icono(ic)), el('b', null, t(titulo)), el('small', null, t(sub))))
+    }
+    v.appendChild(grilla)
   }
-  v.appendChild(grilla)
 
   relojEstado = setInterval(async () => {
     const antes = JSON.stringify(S.estado)
     await cargarEstado()
     if (JSON.stringify(S.estado) !== antes && pila.length === 1 && !dialogos.length) refrescar()
   }, 5000)
+}
+
+// Primeros pasos: una lista corta que se tilda sola. Se oculta para siempre con «Ocultar».
+const CLAVE_PASOS = 'boticaria-primeros-pasos'
+
+function pasosOcultos() {
+  try {
+    return localStorage.getItem(CLAVE_PASOS) === 'oculto'
+  } catch (e) {
+    return false
+  }
+}
+
+function tarjetaPrimerosPasos() {
+  if (pasosOcultos()) return null
+  const caja = el('section', { class: 'tarjeta' })
+  const dibujar = () => {
+    caja.textContent = ''
+    const c = S.config
+    const pasos = [
+      [t('Conectar WhatsApp'), t('Se hace desde la pantalla principal de la app.'), !!(S.estado && S.estado.estado === 'conectado'), null],
+      [t('Probar un comando'), t('Escribí /ayuda o mandá una foto con /s en cualquier chat.'), !!(S.conocidos && S.conocidos.usuarios && S.conocidos.usuarios.length), null],
+      [t('Elegir administradores'), t('Personas que te ayudan a manejar el bot.'), c.usuarios.admins.length > 0, 'personas'],
+      // el bot viene con /gey como comando propio de fábrica: ese no cuenta
+      [t('Crear tu propio comando'), t('En Comandos, tocá «Crear comando».'), c.personalizados.some((p) => p.id !== 'gey'), 'comandos'],
+    ]
+    const listos = pasos.every((p) => p[2])
+    const ocultar = el('button', { type: 'button', class: 'boton' }, t('Ocultar'))
+    ocultar.addEventListener('click', () => {
+      try {
+        localStorage.setItem(CLAVE_PASOS, 'oculto')
+      } catch (e) {}
+      caja.remove()
+    })
+    agregarHijos(caja, [
+      el('h2', null, t('Primeros pasos')),
+      listos ? el('p', { class: 'ayuda' }, t('¡Listo! Ya sabés lo básico.')) : null,
+      pasos.map(([nombre, desc, hecho, destino]) => fila({
+        antes: el('span', { class: 'paso' + (hecho ? ' hecho' : ''), 'aria-label': hecho ? t('Hecho') : t('Falta') }, hecho ? '✓' : '○'),
+        nombre, desc,
+        alTocar: destino ? () => ir(destino) : undefined,
+      })),
+      el('div', { class: 'botones' }, ocultar),
+    ])
+  }
+  dibujar()
+  // quién usó el bot se pide aparte, sin frenar el inicio
+  if (!S.conocidos) cargarConocidos().then(() => { if (caja.isConnected) dibujar() })
+  return caja
 }
 
 // ----- comandos -----
@@ -1056,7 +1136,7 @@ function nuevoPersonalizado(tipo, extra) {
 function nombresOcupados(menosId) {
   const mapa = new Map()
   for (const [id, info] of Object.entries(S.catalogo.comandos)) {
-    for (const n of info.nombres) mapa.set(n, t('/{0} (del bot)', info.nombres[0]))
+    for (const n of info.nombres) mapa.set(n, n === info.nombres[0] ? t('el bot') : t('/{0} (del bot)', info.nombres[0]))
     for (const a of (S.config.comandos[id] || {}).alias || []) mapa.set(a, t('/{0} (del bot)', info.nombres[0]))
   }
   for (const p of S.config.personalizados) {
@@ -1087,7 +1167,11 @@ function dibujarComando(v, params) {
   }
   const d = clonar(existente || params.nuevo)
   if (!d.respuesta.textos.length) d.respuesta.textos.push('')
-  const sucio = () => { S.sucio = true }
+  // vista previa (estilo neón): cómo se vería en el chat
+  const previa = vistaPrevia()
+  const actualizarPrevia = () => previa.poner(d)
+  const sucio = () => { S.sucio = true; actualizarPrevia() }
+  v.appendChild(previa.caja)
 
   const vistaNombre = el('code', { class: 'cmd' }, '/' + (d.nombre || t('nombre')))
   const nombre = entrada(d.nombre, (x) => {
@@ -1104,7 +1188,7 @@ function dibujarComando(v, params) {
   const categoria = entrada(td(d.categoria), (x) => { d.categoria = desTraducir(x); sucio() }, { placeholder: t('ej: Diversión'), max: 30 })
   categoria.setAttribute('list', 'categorias')
 
-  v.appendChild(tarjeta(null, null,
+  v.appendChild(tarjeta(t('1. ¿Qué nombre tendrá?'), null,
     el('div', { class: 'fila sin-borde' }, el('div', { class: 'cuerpo' }, el('div', { class: 'nombre' }, t('Activo')), el('div', { class: 'desc' }, t('Si está apagado, el bot no lo contesta.'))),
       interruptor(d.activo, (si) => { d.activo = si; sucio() }, t('Activo'))),
     campo(t('Nombre del comando'), conPrefijo, t('Letras, números o guiones, sin espacios. Así se escribe:')),
@@ -1114,8 +1198,13 @@ function dibujarComando(v, params) {
 
   // tipo
   const zonaTipo = el('div')
-  v.appendChild(tarjeta(t('Qué hace'), null,
-    segmentos([['respuesta', t('Respuesta')], ['efecto', t('Efecto')], ['interaccion', t('Interacción')]], d.tipo, (t) => { d.tipo = t; sucio(); dibujarTipo() }),
+  v.appendChild(tarjeta(t('2. ¿Qué pasa cuando alguien lo usa?'), null,
+    segmentos([['respuesta', t('Respuesta')], ['efecto', t('Efecto')], ['interaccion', t('Interacción')]], d.tipo, (x) => {
+      d.tipo = x
+      if (x === 'interaccion' && !d.interaccion.frases.length) d.interaccion.frases.push(t('{autor} … a {objetivo}'))
+      sucio()
+      dibujarTipo()
+    }),
     zonaTipo))
 
   function dibujarTipo() {
@@ -1164,14 +1253,14 @@ function dibujarComando(v, params) {
   }
   dibujarTipo()
 
-  v.appendChild(tarjeta(t('Otras formas de escribirlo'), null,
-    campo(t('Alias'), listaTextos(d.alias, { placeholder: t('otro nombre'), alCambiar: sucio, textoAgregar: t('Agregar alias'), max: 10, largo: 24 }), t('Otros nombres para el mismo comando, sin la barra.')),
-    campo(t('Palabras clave'), listaTextos(d.palabras, { placeholder: t('una palabra o frase'), alCambiar: sucio, textoAgregar: t('Agregar palabra'), max: 20, largo: 40 }), t('Si alguien escribe una de estas palabras (sin la barra), el comando se activa solo. Dejalo vacío si no querés.'))))
-
-  v.appendChild(tarjeta(t('Quién lo puede usar'), null,
+  v.appendChild(tarjeta(t('3. Permisos y grupos'), null,
     campo(t('Permiso'), selector(OPCIONES_NIVEL(), d.nivel, (x) => { d.nivel = x; sucio() })),
     campo(t('En qué grupos'), selectorAcceso(d.grupos, 'grupos', sucio)),
     campo(t('Qué personas'), selectorAcceso(d.usuarios, 'usuarios', sucio))))
+
+  v.appendChild(tarjeta(t('4. Otras formas de escribirlo'), null,
+    campo(t('Alias'), listaTextos(d.alias, { placeholder: t('otro nombre'), alCambiar: sucio, textoAgregar: t('Agregar alias'), max: 10, largo: 24 }), t('Otros nombres para el mismo comando, sin la barra.')),
+    campo(t('Palabras clave'), listaTextos(d.palabras, { placeholder: t('una palabra o frase'), alCambiar: sucio, textoAgregar: t('Agregar palabra'), max: 20, largo: 40 }), t('Si alguien escribe una de estas palabras (sin la barra), el comando se activa solo. Dejalo vacío si no querés.'))))
 
   const guardarBoton = el('button', { type: 'button', class: 'boton principal' }, t('Guardar'))
   guardarBoton.addEventListener('click', async () => {
@@ -1221,7 +1310,9 @@ function dibujarComando(v, params) {
       volver()
     }
   })
-  v.appendChild(guardarBoton)
+  guardarBoton.textContent = existente ? t('Guardar') : t('Crear comando')
+  v.appendChild(el('div', { class: 'barra-abajo' }, el('div', { class: 'barra-abajo-caja' }, guardarBoton)))
+  actualizarPrevia()
 
   if (existente) {
     const borrar = el('button', { type: 'button', class: 'boton peligro' }, icono('basura'), t('Borrar comando'))
@@ -1236,6 +1327,38 @@ function dibujarComando(v, params) {
     })
     v.appendChild(borrar)
   }
+}
+
+/** Vista previa de un comando propio: la burbuja de quien lo escribe y la respuesta de la boticaria. */
+function vistaPrevia() {
+  const comando = el('div', { class: 'burbuja propia' })
+  const tipo = el('span', { class: 'previa-tipo' })
+  const mensaje = el('p', { class: 'previa-mensaje' })
+  const caja = el('section', { class: 'tarjeta previa' },
+    el('div', { class: 'previa-titulo' }, el('span', null, t('Vista previa')), el('small', null, t('Así se ve en el chat'))),
+    el('div', { class: 'previa-chat' }, comando,
+      el('div', { class: 'burbuja bot' }, el('div', { class: 'previa-arriba' }, el('b', null, 'la boticaria'), tipo), mensaje)))
+  const poner = (d) => {
+    const nombre = limpiarNombreComando(d.nombre || '') || t('nombre')
+    const reemplazar = (x) => String(x || '').replace(/\{autor\}/g, '@' + t('vos')).replace(/\{objetivo\}/g, '@' + t('alguien'))
+    let texto = ''
+    if (d.tipo === 'respuesta') {
+      texto = reemplazar((d.respuesta.textos || []).find((x) => x && x.trim()) || '') || (d.respuesta.medio ? t('(manda la imagen elegida)') : '…')
+      tipo.textContent = '[' + t('Respuesta') + ']'
+      comando.textContent = '/' + nombre
+    } else if (d.tipo === 'efecto') {
+      texto = d.efecto.salida === 'sticker' ? t('(manda la foto con el efecto, como sticker)') : t('(manda la foto con el efecto)')
+      if (d.efecto.texto) texto += '\n' + d.efecto.texto
+      tipo.textContent = '[' + t('Efecto') + ']'
+      comando.textContent = '/' + nombre
+    } else {
+      texto = reemplazar((d.interaccion.frases || []).find((x) => x && x.trim()) || '') || '…'
+      tipo.textContent = '[' + t('Interacción') + ']'
+      comando.textContent = '/' + nombre + ' @' + t('alguien')
+    }
+    mensaje.textContent = texto
+  }
+  return { caja, poner }
 }
 
 function dibujarComandoBot(v, params) {
@@ -1642,7 +1765,9 @@ function dibujarModulos(v) {
       const ultimo = e.ultimoError && typeof e.ultimoError === 'object' ? e.ultimoError.texto : e.ultimoError
       lista.appendChild(fila({
         antes: el('span', { class: 'punto ' + (conErrores ? 'rojo' : activo ? 'verde' : '') }),
-        nombre: el('span', null, nombre, conErrores ? el('span', { class: 'etiqueta roja' }, e.errores === 1 ? t('{0} error', e.errores) : t('{0} errores', e.errores)) : !activo ? el('span', { class: 'etiqueta' }, t('Apagado')) : null),
+        nombre: el('span', null, nombre, conErrores ? el('span', { class: 'etiqueta roja' }, e.errores === 1 ? t('{0} error', e.errores) : t('{0} errores', e.errores)) : !activo ? el('span', { class: 'etiqueta' }, t('Apagado'))
+          // «Funcionando» solo con el estado real cargado y el bot conectado: nunca sin datos
+          : estado && S.estado && S.estado.estado === 'conectado' ? el('span', { class: 'etiqueta verde' }, t('Funcionando')) : null),
         desc: td(info.descripcion) + (conErrores && ultimo ? ' ' + t('Último error: {0}', tx(ultimo)) : ''),
         control: interruptor(activo, async (si) => {
           const ok = await cambiarYGuardar((c) => { c.modulos[id] = si }, si ? t('{0}: prendido', nombre) : t('{0}: apagado', nombre))
@@ -1827,6 +1952,75 @@ function dibujarAjustes(v) {
   v.appendChild(tarjeta(t('Permisos'), null,
     fila({ nombre: t('Avisar cuando no hay permiso'), desc: t('Si alguien usa un comando que no puede usar, el bot le avisa. Si lo apagás, lo ignora sin decir nada.'), clase: 'sin-borde', control: interruptor(g.avisoSinPermiso, (si) => cambiarYGuardar((c) => { c.general.avisoSinPermiso = si }), t('Avisar cuando no hay permiso')) })))
 
+  // Mica (IA): la clave se manda al guardián y nunca vuelve (solo se sabe si hay una guardada)
+  const mica = S.config.mica || { cupoDiario: 5, tonoPorDefecto: 'normal' }
+  const estadoClave = el('span', { class: 'etiqueta' }, t('Revisando…'))
+  const entradaClave = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'gsk_…', maxlength: 200 })
+  const guardarClave = el('button', { type: 'button', class: 'boton principal' }, t('Guardar clave'))
+  const borrarClave = el('button', { type: 'button', class: 'boton peligro', disabled: true }, icono('basura'), t('Borrar clave'))
+  const pintarClave = (tiene) => {
+    estadoClave.textContent = tiene ? t('Clave guardada') : t('Falta la clave')
+    estadoClave.className = 'etiqueta ' + (tiene ? 'verde' : 'ambar')
+    borrarClave.disabled = !tiene
+  }
+  api('GET', '/mica').then((r) => pintarClave(r.estado === 200 && !!r.datos.tieneClave))
+  const mandarClave = async (clave, mensajeOk) => {
+    guardarClave.disabled = true
+    const r = await api('POST', '/mica/clave', { clave })
+    guardarClave.disabled = false
+    if (r.estado === 200) {
+      entradaClave.value = ''
+      pintarClave(!!r.datos.tieneClave)
+      aviso(mensajeOk)
+    } else await alerta(t('No se pudo guardar la clave'), mensajeDe(r))
+  }
+  guardarClave.addEventListener('click', () => {
+    if (!entradaClave.value.trim()) return aviso(t('Pegá la clave primero.'), true)
+    mandarClave(entradaClave.value, t('Clave guardada'))
+  })
+  borrarClave.addEventListener('click', async () => {
+    if (await confirmar(t('¿Borrar la clave de Mica?'), t('Mica deja de contestar hasta que pegues otra.'), t('Borrar'), true)) mandarClave('', t('Clave borrada'))
+  })
+  const tonos = Object.entries((S.catalogo && S.catalogo.tonosMica) || { normal: 'Normal' }).map(([id, nombre]) => [id, td(nombre)])
+  v.appendChild(tarjeta(t('Mica (IA)'), t('Mica contesta con la inteligencia artificial de Groq. Necesita una clave gratis de console.groq.com. La clave queda solo en este teléfono: no se vuelve a mostrar y no va en las copias de seguridad. El dueño no tiene límite de preguntas.'),
+    fila({ nombre: t('Clave de Groq'), clase: 'sin-borde', control: estadoClave }),
+    campo(t('Pegar una clave nueva'), entradaClave),
+    el('div', { class: 'botones' }, guardarClave, borrarClave),
+    deslizador(t('Preguntas por día para cada persona'), { min: 1, max: 50, paso: 1, valor: mica.cupoDiario, formato: (x) => t('{0} por día', x), alSoltar: (x) => cambiarYGuardar((c) => { c.mica.cupoDiario = x }) }),
+    campo(t('Tono si no se elige uno'), selector(tonos, mica.tonoPorDefecto, (x) => cambiarYGuardar((c) => { c.mica.tonoPorDefecto = x })), t('Igual se puede pedir otro escribiendo, por ejemplo: /mica enojada hola'))))
+
+  // Presentación: el nombre del bot (la IA contesta a /mica y a /<nombre>) y lo que manda arriba de /ayuda
+  const pres = Object.assign({ nombre: 'Mica', saludo: '', medio: '' }, S.config.presentacion || {})
+  const borrador = { nombre: pres.nombre, saludo: pres.saludo }
+  const palabraDe = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24)
+  const pistaNombre = el('small')
+  const guardarPres = el('button', { type: 'button', class: 'boton principal', disabled: true }, t('Guardar presentación'))
+  const marcarPres = () => {
+    const p = palabraDe(borrador.nombre)
+    pistaNombre.textContent = p && p !== 'mica' ? t('La IA contesta a /{0} y también a /mica.', p) : t('La IA contesta a /mica.')
+    guardarPres.disabled = borrador.nombre.trim() === pres.nombre && borrador.saludo.trim() === pres.saludo
+  }
+  const entradaNombre = entrada(borrador.nombre, (x) => { borrador.nombre = x; marcarPres() }, { placeholder: 'Mica', max: 20 })
+  const entradaSaludo = area(borrador.saludo, (x) => { borrador.saludo = x; marcarPres() }, t('Hola, soy {bot}. Esto es lo que sé hacer:'), 1000)
+  guardarPres.addEventListener('click', async () => {
+    if (!borrador.nombre.trim()) return aviso(t('El bot necesita un nombre.'), true)
+    const ok = await cambiarYGuardar((c) => { c.presentacion = Object.assign({}, c.presentacion, { nombre: borrador.nombre.trim(), saludo: borrador.saludo.trim() }) }, t('Presentación guardada'))
+    if (!ok) return
+    const guardada = S.config.presentacion || {}
+    pres.nombre = borrador.nombre = guardada.nombre || borrador.nombre.trim()
+    pres.saludo = borrador.saludo = guardada.saludo != null ? guardada.saludo : borrador.saludo.trim()
+    entradaNombre.value = pres.nombre
+    entradaSaludo.value = pres.saludo
+    marcarPres()
+  })
+  marcarPres()
+  v.appendChild(tarjeta(t('Presentación del bot'), t('Cómo se llama el bot y qué manda arriba de la lista de /ayuda.'),
+    campo(t('Nombre del bot'), entradaNombre),
+    pistaNombre,
+    campo(t('Saludo de /ayuda (opcional)'), entradaSaludo, t('Podés poner {bot} (el nombre) y {autor} (quien lo pidió).')),
+    el('div', { class: 'botones' }, guardarPres),
+    campo(t('Imagen o GIF de /ayuda (opcional)'), selectorMedio(pres.medio, (id) => cambiarYGuardar((c) => { c.presentacion = Object.assign({}, c.presentacion, { medio: id || '' }) }, id ? t('Imagen guardada') : t('Imagen quitada'))))))
+
   v.appendChild(tarjeta(t('Registro de actividad'), null,
     deslizador(t('Guardar como máximo'), { min: 100, max: 20000, paso: 100, valor: S.config.registro.maximo, formato: (x) => t('{0} registros', x), alSoltar: (x) => cambiarYGuardar((c) => { c.registro.maximo = x }) }),
     el('small', { class: 'ayuda', style: { display: 'block' } }, t('Cuando se llena, se borran los más viejos.'))))
@@ -1925,7 +2119,7 @@ function dibujarEfectos(v) {
 const SECCIONES = {
   inicio: { titulo: 'Panel de control', dibujar: dibujarInicio },
   comandos: { titulo: 'Comandos', dibujar: dibujarComandos },
-  comando: { titulo: (p) => (p.id ? t('Editar comando') : t('Nuevo comando')), dibujar: dibujarComando },
+  comando: { titulo: (p) => (p.id ? t('Editar comando') : p.nuevo && p.nuevo.tipo === 'interaccion' ? t('Nueva interacción') : t('Nuevo comando')), dibujar: dibujarComando },
   comandoBot: { titulo: (p) => '/' + ((S.catalogo.comandos[p.id] || {}).nombres || [p.id])[0], dibujar: dibujarComandoBot },
   efectos: { titulo: 'Efectos', dibujar: dibujarEfectos },
   efecto: { titulo: (p) => (td((S.config.plantillas.find((x) => x.id === p.id) || {}).nombre) || t('Efecto')), dibujar: (v, p) => window.Efectos.dibujarEditor(v, p) },

@@ -1,4 +1,4 @@
-# la boticaria 2.0 (con Termux adentro)
+# la boticaria 2.1 (con Termux adentro)
 
 Bot de WhatsApp que anda en el teléfono, sin PC, con un **panel de control** para configurarlo sin
 saber programar. Hecha por **ulises213**.
@@ -7,6 +7,18 @@ Desde la 2.0 es **una sola app**: la boticaria y [Termux](https://github.com/ter
 quedaron unidas en el mismo APK. La app trae adentro los programas básicos de Termux, instala y
 enciende el bot sola (sin abrir otra app, sin pegar comandos, sin «allow-external-apps») y tiene
 una terminal completa en el panel → **Avanzado → Terminal**.
+
+## Descargar
+
+La app está en **[Releases](../../releases/latest)**:
+
+- `la-boticaria-2.1-universal.apk`: anda en cualquier celular. Si no sabés cuál bajar, bajá esta.
+- `la-boticaria-2.1-arm64.apk`: más liviana, para celulares de 64 bits (casi todos los nuevos).
+- `la-boticaria-2.1-arm32.apk`: para celulares viejos de 32 bits.
+
+Si Android dice que no se puede instalar, casi siempre es una de estas tres cosas: hay un Termux
+oficial instalado (ver el aviso de abajo), el celular es de 32 bits y se bajó la arm64, o Play
+Protect la frenó («Más detalles → Instalar de todas formas»).
 
 > **AVISO antes de instalar**
 >
@@ -89,7 +101,7 @@ cd bot && node prueba-panel.js         # permisos, /bot, comandos propios, respu
 ## Pasos del usuario en el teléfono
 
 1. Desinstalar el Termux oficial y la boticaria vieja (ver el aviso de arriba).
-2. Instalar `la-boticaria-2.0-arm64.apk`, abrir **la boticaria** y tocar **Instalar**. Primero sale
+2. Instalar el APK de [Releases](../../releases/latest), abrir **la boticaria** y tocar **Instalar**. Primero sale
    un cartel con los programas básicos (menos de un minuto) y después la barrita del bot (la primera
    vez, varios minutos con internet). Cuando termina, el bot se enciende solo.
 3. Vincular WhatsApp con el código, como siempre, y completar «Que no se apague».

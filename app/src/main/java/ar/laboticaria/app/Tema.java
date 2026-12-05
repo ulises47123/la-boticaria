@@ -92,9 +92,13 @@ final class Tema {
         }
     }
 
-    /** Las 4 combinaciones que ya vienen hechas. La primera es la original de la app. */
-    static final String[] NOMBRES_PREDETERMINADOS = {"Original", "Morado", "Noche", "Océano"};
+    /**
+     * Las combinaciones que ya vienen hechas. La primera es la de la app (estilo neón, desde la 1.7);
+     * la verde de antes quedó como «Clásico».
+     */
+    static final String[] NOMBRES_PREDETERMINADOS = {"Neón", "Clásico", "Morado", "Noche", "Océano"};
     static final Colores[] PREDETERMINADOS = {
+            new Colores(0x0E1017, 0xB4FF39, 0xF4F7FF),
             new Colores(0xF1F6F2, 0x2F8F57, 0x12261F),
             new Colores(0xF3EEFA, 0x7B3FBF, 0x24123A),
             new Colores(0x14101C, 0xA673F0, 0xEDE6F7),
@@ -252,8 +256,8 @@ final class Tema {
             p.cabecera = c.getResources().getColor(R.color.verde_oscuro);
             p.apagar = c.getResources().getColor(R.color.apagar);
             p.rojo = c.getResources().getColor(R.color.rojo);
-            p.sobreDetalle = Color.WHITE;
-            p.sobreApagar = Color.WHITE;
+            p.sobreDetalle = c.getResources().getColor(R.color.sobre_verde);
+            p.sobreApagar = c.getResources().getColor(R.color.rosa);
             return p;
         }
         p.propio = true;
