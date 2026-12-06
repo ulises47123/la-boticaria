@@ -18,7 +18,8 @@
 <p align="center">
   <a href="https://github.com/ulises47123/la-boticaria/releases/latest">Todas las versiones</a> ·
   <a href="#cómo-se-instala">Cómo se instala</a> ·
-  <a href="#qué-hace">Qué hace</a>
+  <a href="#qué-hace">Qué hace</a> ·
+  <a href="#herramienta-por-línea-de-comando">Línea de comando (Termux)</a>
 </p>
 
 <p align="center">
@@ -26,6 +27,13 @@
   <img src="docs/capturas/guia-2.jpg" width="240" alt="Guía de la primera vez">
   <img src="docs/capturas/editor-previa.jpg" width="240" alt="Editor de comandos con vista previa">
 </p>
+
+## Versiones
+
+| Versión | Para quién | Cómo se instala |
+|---|---|---|
+| **App para Android** (esta) | Cualquiera: todo con botones, Termux viene adentro | Bajá el APK de abajo |
+| **[Herramienta por línea de comando](https://github.com/ulises47123/boticaria-cli)** | Los que ya usan Termux y prefieren la terminal | Un comando en Termux: ver abajo |
 
 ## Descargar
 
@@ -62,6 +70,23 @@ en el mismo APK. No hace falta abrir otra app ni pegar comandos.
 >    íconos y dos apps peleando por el mismo bot.
 > 3. Después de instalar la 2.x hay que **volver a vincular WhatsApp** (la sesión vieja estaba dentro
 >    del Termux que se desinstaló).
+
+## Herramienta por línea de comando
+
+La misma boticaria, sin app: corre en el **Termux oficial** y se maneja desde la terminal, con un
+menú (`boticaria`) y el mismo panel de control abierto en el navegador. Repo:
+**[ulises47123/boticaria-cli](https://github.com/ulises47123/boticaria-cli)**.
+
+En Termux (de [F-Droid](https://f-droid.org/packages/com.termux/)), pegá:
+
+```
+curl -fsSL https://raw.githubusercontent.com/ulises47123/boticaria-cli/main/instalar | bash
+```
+
+Cuando termina, escribí `boticaria`. Después, el comando `instalar` actualiza todo.
+
+> Usa el Termux oficial, así que no puede estar en el mismo celular que esta app 2.x (las dos son
+> `com.termux`). Elegí una de las dos.
 
 ## Qué hace
 
