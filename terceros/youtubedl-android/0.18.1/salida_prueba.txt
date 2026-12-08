@@ -1,0 +1,74 @@
+===== a) ffmpeg -version
+ffmpeg version 7.1.1 Copyright (c) 2000-2025 the FFmpeg developers
+built with Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r530567e) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project 97a699bf4812a18fb657c2779f5296a4ab2694d2)
+configuration: --arch=aarch64 --as=aarch64-linux-android-clang --cc=aarch64-linux-android-clang --cxx=aarch64-linux-android-clang++ --nm=llvm-nm --ar=llvm-ar --ranlib=llvm-ranlib --pkg-config=/home/builder/.termux-build/_cache/android-r28c-api-24-v1/bin/pkg-config --strip=llvm-strip --cross-prefix=aarch64-linux-android- --disable-indevs --disable-outdevs --enable-indev=lavfi --disable-static --disable-symver --enable-cross-compile --enable-gnutls --enable-gpl --enable-version3 --enable-jni --enable-lcms2 --enable-libaom --enable-libass --enable-libbluray --enable-libdav1d --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libgme --enable-libharfbuzz --enable-libmp3lame --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenmpt --enable-libopus --enable-librav1e --enable-librubberband --enable-libsoxr --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libtheora --enable-libv4l2 --enable-libvidstab --enable-libvmaf --enable-libvo-amrwbenc --enable-libvorbis --enable-libvpx --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-libzmq --enable-mediacodec --enable-opencl --enable-shared --prefix=/data/data/com.termux/files/usr --target-os=android --extra-libs=-landroid-glob --disable-vulkan --enable-neon --disable-libfdk-aac
+libavutil      59. 39.100 / 59. 39.100
+libavcodec     61. 19.101 / 61. 19.101
+libavformat    61.  7.100 / 61.  7.100
+libavdevice    61.  3.100 / 61.  3.100
+libavfilter    10.  4.100 / 10.  4.100
+libswscale      8.  3.100 /  8.  3.100
+libswresample   5.  3.100 /  5.  3.100
+libpostproc    58.  3.100 / 58.  3.100
+===== b) codificadores / muxers / filtros
+ENCODER SI libwebp
+ENCODER SI libwebp_anim
+ENCODER SI libx264
+ENCODER SI libopus
+ENCODER SI aac
+ENCODER SI libmp3lame
+ENCODER SI gif
+ENCODER SI png
+ENCODER SI mjpeg
+MUXER SI webp
+MUXER SI ogg
+MUXER SI mp4
+MUXER SI mp3
+MUXER SI gif
+FILTRO SI fps
+FILTRO SI scale
+FILTRO SI pad
+FILTRO SI crop
+FILTRO SI format
+FILTRO SI drawtext
+===== c) prueba real
+-- generar entrada.mp4
+    0m01.87s real     0m05.50s user     0m00.69s system
+rc=0
+-rw-rw-rw- 1 shell shell 50671 2026-12-07 15:24 entrada.mp4
+-- c1 sticker animado
+    0m03.11s real     0m05.29s user     0m00.48s system
+rc=0
+[libwebp @ 0x75a947c500] Using libwebp for RGB-to-YUV conversion. You may want to consider passing in YUV instead for lossy encoding.
+frame=    4 fps=0.0 q=-0.0 size=       7KiB time=00:00:00.26 bitrate= 220.3kbits/s speed=0.533x    frame=   13 fps= 13 q=-0.0 size=      39KiB time=00:00:00.86 bitrate= 369.6kbits/s speed=0.866x    frame=   22 fps= 15 q=-0.0 size=      71KiB time=00:00:01.46 bitrate= 393.8kbits/s speed=0.977x    frame=   31 fps= 15 q=-0.0 size=     101KiB time=00:00:02.06 bitrate= 401.2kbits/s speed=1.03x    frame=   40 fps= 16 q=-0.0 size=     133KiB time=00:00:02.66 bitrate= 407.4kbits/s speed=1.07x    [out#0/webp @ 0x75a9429400] video:157KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=   45 fps= 16 q=-0.0 Lsize=     157KiB time=00:00:03.00 bitrate= 429.4kbits/s speed=1.09x    
+-rw-rw-rw- 1 shell shell 161020 2026-12-07 15:25 sticker.webp
+-- c2 audio sticker
+    0m00.43s real     0m00.32s user     0m00.23s system
+rc=0
+        compatible_brands: isomiso2avc1mp41
+[out#0/ogg @ 0x78b7a29400] video:0KiB audio:14KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 3.706973%
+size=      15KiB time=00:00:03.01 bitrate=  40.5kbits/s speed=18.7x    
+-rw-rw-rw- 1 shell shell 15275 2026-12-07 15:25 audio.ogg
+-- c3 video circular
+    0m01.07s real     0m03.36s user     0m00.52s system
+rc=0
+-rw-rw-rw- 1 shell shell 52204 2026-12-07 15:25 circular.mp4
+===== d) python + yt-dlp
+-- yt-dlp --version
+2025.11.12
+rc=0
+    0m07.96s real     0m07.05s user     0m00.75s system
+-- extraccion JSON sin descargar
+rc=1
+    0m09.48s real     0m08.64s user     0m00.77s system
+-rw-rw-rw- 1 shell shell 5 2026-12-07 15:25 ytdlp.json
+null
+
+-- stderr yt-dlp (ultimas lineas)
+WARNING: [youtube] Unable to download webpage: [Errno 7] No address associated with hostname (caused by TransportError('[Errno 7] No address associated with hostname')). Giving up after 3 retries
+WARNING: [youtube] [Errno 7] No address associated with hostname. Retrying (1/3)...
+WARNING: [youtube] [Errno 7] No address associated with hostname. Retrying (2/3)...
+WARNING: [youtube] [Errno 7] No address associated with hostname. Retrying (3/3)...
+ERROR: [youtube] jNQXAC9IVRw: Unable to download API page: [Errno 7] No address associated with hostname (caused by TransportError('[Errno 7] No address associated with hostname'))
+===== fin

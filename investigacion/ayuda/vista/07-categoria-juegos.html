@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa de .ayuda</title>
+<style>
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#0b141a;color:#e9edef;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.chat{min-height:100vh;box-sizing:border-box;padding:12px 8px;background:#0b141a}
+.burbuja{box-sizing:border-box;max-width:min(80%,264px);background:#202c33;border-radius:8px 8px 8px 0;padding:6px 8px 4px 9px;font-size:16px;line-height:1.35;overflow-wrap:anywhere;word-wrap:break-word;position:relative}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere}
+.l{display:block;min-height:1.35em}
+.media{margin-bottom:6px}
+.media img,.media video{display:block;width:100%;height:auto;border-radius:6px}
+.sin-media{background:#111b21;color:#8696a0;padding:28px 10px;text-align:center;border-radius:6px;font-size:14px;white-space:normal}
+.cita{border-left:4px solid #06cf9c;background:rgba(134,150,160,.12);padding:1px 8px;border-radius:4px}
+.codigo{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:14px;background:rgba(0,0,0,.25);padding:6px 8px;border-radius:6px;white-space:pre-wrap;margin:2px 0;display:block}
+code{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:.92em;background:rgba(0,0,0,.25);padding:0 3px;border-radius:3px}
+a{color:#53bdeb;word-break:break-all}
+details.mas>summary{color:#53bdeb;cursor:pointer;margin:4px 0;list-style:none}
+details.mas>summary::-webkit-details-marker{display:none}
+.hora{text-align:right;font-size:11px;color:#8696a0;margin-top:2px}
+html.claro body{background:#efeae2;color:#111b21}
+html.claro .chat{background:#efeae2}
+html.claro .burbuja{background:#ffffff;color:#111b21}
+html.claro .sin-media{background:#f0f2f5;color:#667781}
+html.claro .cita{background:rgba(0,0,0,.05)}
+html.claro .codigo,html.claro code{background:rgba(0,0,0,.07)}
+html.claro a{color:#027eb5}
+html.claro details.mas>summary{color:#027eb5}
+html.claro .hora{color:#667781}
+</style>
+</head>
+<body>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l"><b>𝗔𝘆𝘂𝗱𝗮 𝗱𝗲 𝗟𝗮 𝗕𝗼𝘁𝗶𝗰𝗮𝗿𝗶𝗮</b></div><div class="l">&nbsp;</div><div class="l"><b>Juegos</b></div><div class="l">.crimen · .crime</div><div class="l"><i>Ganar monedas cometiendo un crimen. Si te agarran, pagás multa.</i></div><div class="l">.caraocruz · .coinflip</div><div class="l"><i>Apostar monedas a cara o cruz.</i></div><div class="l">.ruleta · .roulette</div><div class="l"><i>Apostar en la ruleta. Rojo y negro pagan el doble; verde o un número,…</i></div><div class="l">.abrazar</div><div class="l"><i>Darle un abrazo a alguien.</i></div><div class="l">&nbsp;</div><div class="l">Guía y descargas:</div><div class="l"><a href="https://ulises47123.github.io/la-boticaria-web/">https://ulises47123.github.io/la-boticaria-web/</a></div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+<script>
+(function(){
+ if(new URLSearchParams(location.search).get('tema')==='claro'){document.documentElement.classList.add('claro');}
+ var ds=document.querySelectorAll('details.mas');
+ for(var i=0;i<ds.length;i++){
+  ds[i].addEventListener('toggle',function(){
+   if(this.open){var s=this.querySelector('summary');if(s){s.style.display='none';}}
+  });
+ }
+})();</script>
+</body>
+</html>

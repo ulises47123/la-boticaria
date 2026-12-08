@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- versionCode y versionName no van acá: los pone tools/compilar.sh desde app/VERSION -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="ar.laboticaria.nativa">
+
+    <!-- Hablar con el motor en 127.0.0.1 y con el panel que este muestra -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Mantener el motor andando con la pantalla apagada (wake lock parcial + wifi) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Servicio en primer plano (la notificación fija) y su tipo: ver MotorService -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Android 13+: pedir permiso para mostrar la notificación fija -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Volver a encender el motor al prender el teléfono y al actualizar la app -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Pedir que la app quede sin ahorro de batería -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Actualizaciones: pasar el APK bajado al instalador (si el usuario lo permite en Ajustes) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_nombre"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:extractNativeLibs="true"
+        android:supportsRtl="true"
+        android:theme="@style/Tema">
+
+        <!-- Pantalla de carga y, después, el panel dentro de un WebView -->
+        <activity
+            android:name=".PrincipalActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            El motor (libnucleo.so) corre como proceso hijo. Tipo "specialUse": no encaja en ningún
+            tipo estándar (no es reproducir, ubicación, ni transferir datos). Es un servidor local de
+            larga duración que atiende un panel y mantiene conexiones de mensajería; el subtipo lo
+            declara explicado. El tipo dataSync tiene límite de tiempo en Android 15 y no describe esto.
+        -->
+        <service
+            android:name=".MotorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Motor local que atiende un panel web en 127.0.0.1 y mantiene conexiones de mensajería mientras el usuario lo deja encendido." />
+        </service>
+
+        <!-- Enciende el motor al arrancar el teléfono o al actualizar la app (si quedó encendido) -->
+        <receiver
+            android:name=".Arranque"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Cada 15 minutos revisa que el motor siga andando (si debe estarlo) -->
+        <service
+            android:name=".Vigilante"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Entrega el registro (nucleo.log) a otras apps con permiso temporal de lectura -->
+        <provider
+            android:name=".RegistroProveedor"
+            android:authorities="ar.laboticaria.nativa.registro"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- Entrega el APK de la actualización al instalador del sistema (permiso temporal de lectura) -->
+        <provider
+            android:name=".ActualizacionProveedor"
+            android:authorities="ar.laboticaria.nativa.actualizacion"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

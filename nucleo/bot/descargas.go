@@ -1,0 +1,256 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/url"
+	"strings"
+
+	"go.mau.fi/whatsmeow/types/events"
+
+	"laboticaria/nucleo/descargas"
+)
+
+// Descargas es lo que el bot necesita del paquete descargas (yt-dlp + ffmpeg).
+// *descargas.Descargador lo implementa; los tests usan dobles.
+type Descargas interface {
+	Buscar(ctx context.Context, consulta string, avance descargas.Avance) (*descargas.Cancion, error)
+	VideoYoutube(ctx context.Context, consulta string, avance descargas.Avance) (*descargas.Video, error)
+	Enlace(ctx context.Context, url string, avance descargas.Avance) (*descargas.Video, error)
+}
+
+// Textos de progreso (los de la versión de boticaria) y de ayuda (los del JS, con prefijo /).
+const (
+	textoBuscando      = "🔎 *Buscando…*"
+	textoConvirtiendo  = "⚙️ *Convirtiendo…*"
+	textoEnviando      = "📤 *Enviando…*"
+	textoListo         = "✅ *Listo*"
+	textoNoSeBajo      = "❌ *No se pudo bajar*"
+	textoSinDescargas  = "Las descargas no están disponibles en esta versión."
+	textoPedirBajar    = "*Decime qué bajar*\n/buscar nombre de la canción\n/yt-m nombre o enlace\n/yt nombre o enlace"
+	textoFaltaEnlace   = "*Falta el enlace*\nPegalo después del comando:\n/ins https://vt.tiktok.com/..."
+	textoPedidoDup     = "Ese pedido ya se está haciendo."
+	textoPedidoUsuario = "Ya tenés varios pedidos en espera. Esperá a que terminen."
+	textoPedidoLlena   = "Hay muchos pedidos en espera. Probá de nuevo en un rato."
+	textoNoBajoDetalle = "*No se pudo bajar.*"
+)
+
+func textoDescargando(porcentaje int) string {
+	if porcentaje > 0 {
+		return fmt.Sprintf("⬇️ *Descargando*: %d%%", porcentaje)
+	}
+	return "⬇️ *Descargando*…"
+}
+
+// duracionTexto formatea segundos como m:ss.
+func duracionTexto(segundos int) string {
+	if segundos < 0 {
+		segundos = 0
+	}
+	return fmt.Sprintf("%d:%02d", segundos/60, segundos%60)
+}
+
+// esYoutube dice si el enlace es de YouTube (youtube.com, m.youtube.com, youtu.be...).
+func esYoutube(enlace string) bool {
+	u, err := url.Parse(enlace)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	return host == "youtube.com" || strings.HasSuffix(host, ".youtube.com") || host == "youtu.be"
+}
+
+// usuarioDe es la cuenta que pide el comando (para los límites por usuario).
+func usuarioDe(e *events.Message) string {
+	if e.Info.Sender.User != "" {
+		return e.Info.Sender.ToNonAD().String()
+	}
+	return e.Info.Chat.ToNonAD().String()
+}
+
+// comandoDescarga atiende /buscar, /youtube-m, /youtube y /ins. Devuelve el resultado para el registro y
+// el detalle técnico del error (vacío si no hubo error de descarga).
+func (b *Bot) comandoDescarga(e *events.Message, cmd, resto string, rx *reaccion) (string, string) {
+	if b.descargas() == nil {
+		b.responder(e, textoSinDescargas)
+		return "sin_descargas", ""
+	}
+	switch cmd {
+	case "buscar", "youtube-m":
+		if resto == "" {
+			b.responder(e, textoPedirBajar)
+			return "uso", ""
+		}
+		return b.pedido(e, cmd, resto, textoBuscando, rx, func(ctx context.Context, p *progreso) error {
+			return b.enviarCancion(ctx, e, p, resto)
+		})
+	case "youtube":
+		if resto == "" {
+			b.responder(e, textoPedirBajar)
+			return "uso", ""
+		}
+		inicial := textoBuscando
+		if reEnlace.FindString(resto) != "" {
+			inicial = textoDescargando(0)
+		}
+		return b.pedido(e, cmd, resto, inicial, rx, func(ctx context.Context, p *progreso) error {
+			v, err := b.descargas().VideoYoutube(ctx, resto, p.avance)
+			if err != nil {
+				return err
+			}
+			return b.enviarVideo(ctx, e, p, v)
+		})
+	case "enlace":
+		if resto == "" {
+			b.responder(e, textoFaltaEnlace)
+			return "uso", ""
+		}
+		return b.pedido(e, cmd, resto, textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
+			v, err := b.descargas().Enlace(ctx, resto, p.avance)
+			if err != nil {
+				return err
+			}
+			return b.enviarVideo(ctx, e, p, v)
+		})
+	}
+	return "", ""
+}
+
+// pedido aplica los límites y el anti-duplicado, muestra el progreso y ejecuta el trabajo.
+// Los errores de descargas (ErrorUsuario) muestran al chat solo su Texto; su Detalle va al log y al
+// registro. Los demás errores van como "No se pudo bajar" y su detalle solo al log.
+// Devuelve el resultado para el registro y el detalle técnico (vacío si no hubo).
+func (b *Bot) pedido(e *events.Message, tipo, texto, inicial string, rx *reaccion, trabajo func(context.Context, *progreso) error) (string, string) {
+	usuario := usuarioDe(e)
+	clave := tipo + "|" + e.Info.Chat.ToNonAD().String() + "|" + strings.ToLower(texto)
+	switch b.pedidos.tomar(usuario, clave) {
+	case pedidoDuplicado:
+		b.responder(e, textoPedidoDup)
+		return "duplicado", ""
+	case pedidoUsuario:
+		b.responder(e, textoPedidoUsuario)
+		return "limite", ""
+	case pedidoLlena:
+		b.responder(e, textoPedidoLlena)
+		return "limite", ""
+	}
+	defer b.pedidos.soltar(usuario, clave)
+
+	p := nuevoProgreso(b.envio, e.Info.Chat, citaDe(e), b.reloj, b.intervalo)
+	p.alEnviar = rx.enviando // ⏳ pasa a 📤 cuando empieza a mandarse el resultado
+	p.iniciar(inicial)
+	if err := trabajo(context.Background(), p); err != nil {
+		p.cerrar(textoNoSeBajo)
+		var deDescargas descargas.ErrorUsuario
+		if errors.As(err, &deDescargas) {
+			log.Printf("[bot] /%s: %s (detalle: %s)", tipo, deDescargas.Texto, deDescargas.Detalle)
+			b.responder(e, deDescargas.Texto)
+			return "error_usuario", deDescargas.Detalle
+		}
+		if t, ok := textoUsuario(err); ok {
+			log.Printf("[bot] /%s: %s", tipo, t)
+			b.responder(e, t)
+			return "error_usuario", ""
+		}
+		log.Printf("[bot] /%s: %v", tipo, err)
+		b.responder(e, textoNoBajoDetalle)
+		return "error", ""
+	}
+	p.cerrar(textoListo)
+	return "ok", ""
+}
+
+// enviarCancion baja la canción y la manda: carátula (sin pie), texto con el nombre y el audio.
+// Sin carátula, va solo el texto y el audio. Todo cita el pedido.
+func (b *Bot) enviarCancion(ctx context.Context, e *events.Message, p *progreso, consulta string) error {
+	c, err := b.descargas().Buscar(ctx, consulta, p.avance)
+	if err != nil {
+		return err
+	}
+	p.actualizar(textoEnviando)
+	chat, cita := e.Info.Chat, citaDe(e)
+	if len(c.Caratula) > 0 {
+		if err := b.envio.EnviarImagen(ctx, chat, c.Caratula, "image/jpeg", "", cita); err != nil {
+			return err
+		}
+	}
+	pie := "*" + c.Titulo + "*"
+	if c.Artista != "" {
+		pie += "\n_" + c.Artista + " · " + duracionTexto(c.Segundos) + "_"
+	} else {
+		pie += "\n_" + duracionTexto(c.Segundos) + "_"
+	}
+	if _, err := b.envio.EnviarTexto(ctx, chat, pie, cita); err != nil {
+		return err
+	}
+	if c.ComoDocumento {
+		return b.envio.EnviarDocumento(ctx, chat, c.MP3, "audio/mpeg", c.NombreArchivo, "", cita)
+	}
+	return b.envio.EnviarAudio(ctx, chat, c.MP3, "audio/mpeg", c.Segundos, cita)
+}
+
+// enviarVideo manda el video con pie (título y duración) y su miniatura. Como documento si hace falta.
+func (b *Bot) enviarVideo(ctx context.Context, e *events.Message, p *progreso, v *descargas.Video) error {
+	p.actualizar(textoEnviando)
+	chat, cita := e.Info.Chat, citaDe(e)
+	pie := "*" + v.Titulo + "*\n_Duración " + duracionTexto(v.Segundos) + "_"
+	if v.ComoDocumento {
+		return b.envio.EnviarDocumento(ctx, chat, v.MP4, "video/mp4", v.NombreArchivo, pie, cita)
+	}
+	miniatura := b.miniatura(ctx, v.MP4)
+	return b.envio.EnviarVideo(ctx, chat, v.MP4, v.Segundos, v.Ancho, v.Alto, miniatura, pie, cita)
+}
+
+// miniatura saca el JPEG de vista previa del video. Sin conversor o si falla, devuelve nil.
+func (b *Bot) miniatura(ctx context.Context, mp4 []byte) []byte {
+	if b.conversorActual() == nil {
+		return nil
+	}
+	jpeg, _, _, err := b.conversorActual().Miniatura(ctx, mp4)
+	if err != nil {
+		log.Printf("[bot] sin miniatura del video: %v", err)
+		return nil
+	}
+	return jpeg
+}
+
+// comandoCircularEnlace baja el video del enlace (YouTube con VideoYoutube, el resto con Enlace)
+// y lo manda como mensaje circular. Devuelve el resultado para el registro y el detalle técnico.
+func (b *Bot) comandoCircularEnlace(e *events.Message, enlace string, rx *reaccion) (string, string) {
+	if b.descargas() == nil {
+		b.responder(e, textoSinDescargas)
+		return "sin_descargas", ""
+	}
+	return b.pedido(e, "circular", enlace, textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
+		var v *descargas.Video
+		var err error
+		if esYoutube(enlace) {
+			v, err = b.descargas().VideoYoutube(ctx, enlace, p.avance)
+		} else {
+			v, err = b.descargas().Enlace(ctx, enlace, p.avance)
+		}
+		if err != nil {
+			return err
+		}
+		conv, err := b.conversor()
+		if err != nil {
+			return err
+		}
+		p.actualizar(textoConvirtiendo)
+		mp4, seg, err := conv.Circular(ctx, v.MP4)
+		if err != nil {
+			log.Printf("[bot] /circular con enlace: %v", err)
+			return ErrorUsuario{Texto: textoCircularFalla}
+		}
+		ancho, alto, _, err := conv.Dimensiones(ctx, mp4)
+		if err != nil {
+			log.Printf("[bot] /circular con enlace: %v", err)
+			return ErrorUsuario{Texto: textoCircularFalla}
+		}
+		miniatura := b.miniatura(ctx, mp4)
+		p.actualizar(textoEnviando)
+		return b.envio.EnviarCircular(ctx, e.Info.Chat, mp4, seg, ancho, alto, miniatura, citaDe(e))
+	})
+}

@@ -1,0 +1,91 @@
+[
+  {
+    "id": "normal",
+    "nombre": "Normal (sin estilo)",
+    "uso_sugerido": "Cuerpo del texto, comandos y descripciones. Es la base de todo lo demas.",
+    "riesgo": "bajo",
+    "mayus": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "minus": "abcdefghijklmnopqrstuvwxyz",
+    "digitos": "",
+    "excepciones": {},
+    "clave_fontgen": null,
+    "bloque_unicode": "ASCII (sin conversion)"
+  },
+  {
+    "id": "versalitas",
+    "nombre": "Versalitas",
+    "uso_sugerido": "Etiquetas y encabezados cortos de seccion (p. ej. CATEGORIA). Sin q ni x.",
+    "riesgo": "medio",
+    "mayus": "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘQʀꜱᴛᴜᴠᴡXʏᴢ",
+    "minus": "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘqʀꜱᴛᴜᴠᴡxʏᴢ",
+    "digitos": "",
+    "excepciones": {
+      "q": "q",
+      "x": "x",
+      "Q": "Q",
+      "X": "X"
+    },
+    "clave_fontgen": "sc",
+    "bloque_unicode": "Phonetic Extensions (U+1D00..) y Latin Extended (U+A730..) - BMP"
+  },
+  {
+    "id": "sans_negrita",
+    "nombre": "Negrita sans",
+    "uso_sugerido": "Titulo principal del mensaje (una o dos veces como mucho).",
+    "riesgo": "medio",
+    "mayus": "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭",
+    "minus": "𝗮𝗯𝗰𝗱𝗲𝗳𝗴𝗵𝗶𝗷𝗸𝗹𝗺𝗻𝗼𝗽𝗾𝗿𝘀𝘁𝘂𝘃𝘄𝘅𝘆𝘇",
+    "digitos": "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵",
+    "excepciones": {},
+    "clave_fontgen": "sb",
+    "bloque_unicode": "Mathematical Alphanumeric Symbols (U+1D5D4..) - SMP"
+  },
+  {
+    "id": "cursiva",
+    "nombre": "Cursiva matematica",
+    "uso_sugerido": "Palabras sueltas de enfasis en descripciones. Preferir la _cursiva_ nativa de WhatsApp.",
+    "riesgo": "medio",
+    "mayus": "𝐴𝐵𝐶𝐷𝐸𝐹𝐺𝐻𝐼𝐽𝐾𝐿𝑀𝑁𝑂𝑃𝑄𝑅𝑆𝑇𝑈𝑉𝑊𝑋𝑌𝑍",
+    "minus": "𝑎𝑏𝑐𝑑𝑒𝑓𝑔ℎ𝑖𝑗𝑘𝑙𝑚𝑛𝑜𝑝𝑞𝑟𝑠𝑡𝑢𝑣𝑤𝑥𝑦𝑧",
+    "digitos": "",
+    "excepciones": {},
+    "clave_fontgen": "it",
+    "bloque_unicode": "Mathematical Alphanumeric Symbols (U+1D434..) - SMP"
+  },
+  {
+    "id": "doble_trazo",
+    "nombre": "Doble trazo",
+    "uso_sugerido": "Nombre del bot o titulo de una sola linea. Tiene huecos que caen en Letterlike Symbols.",
+    "riesgo": "medio",
+    "mayus": "𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄ℕ𝕆ℙℚℝ𝕊𝕋𝕌𝕍𝕎𝕏𝕐ℤ",
+    "minus": "𝕒𝕓𝕔𝕕𝕖𝕗𝕘𝕙𝕚𝕛𝕜𝕝𝕞𝕟𝕠𝕡𝕢𝕣𝕤𝕥𝕦𝕧𝕨𝕩𝕪𝕫",
+    "digitos": "𝟘𝟙𝟚𝟛𝟜𝟝𝟞𝟟𝟠𝟡",
+    "excepciones": {},
+    "clave_fontgen": "ds",
+    "bloque_unicode": "Mathematical Alphanumeric Symbols (U+1D552..) + Letterlike (U+2102..) - SMP/BMP"
+  },
+  {
+    "id": "circulado",
+    "nombre": "Circulado",
+    "uso_sugerido": "Vinetas o categorias de una palabra. Ocupa mas ancho: no usar en descripciones largas.",
+    "riesgo": "medio",
+    "mayus": "ⒶⒷⒸⒹⒺⒻⒼⒽⒾⒿⓀⓁⓂⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏ",
+    "minus": "ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ",
+    "digitos": "⓪①②③④⑤⑥⑦⑧⑨",
+    "excepciones": {},
+    "clave_fontgen": "bu",
+    "bloque_unicode": "Enclosed Alphanumerics (U+24B6..U+24E9, U+2460..) - BMP"
+  },
+  {
+    "id": "script",
+    "nombre": "Script (manuscrita)",
+    "uso_sugerido": "Solo titulos cortos decorativos (una linea). Nunca en texto de comandos ni en descripciones.",
+    "riesgo": "alto",
+    "mayus": "𝒜𝐵𝒞𝒟𝐸𝐹𝒢𝐻𝐼𝒥𝒦𝐿𝑀𝒩𝒪𝒫𝒬𝑅𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵",
+    "minus": "𝒶𝒷𝒸𝒹𝑒𝒻𝑔𝒽𝒾𝒿𝓀𝓁𝓂𝓃𝑜𝓅𝓆𝓇𝓈𝓉𝓊𝓋𝓌𝓍𝓎𝓏",
+    "digitos": "",
+    "excepciones": {},
+    "clave_fontgen": "cu",
+    "bloque_unicode": "Mathematical Alphanumeric Symbols (U+1D49C..) con huecos en Letterlike - SMP"
+  }
+]

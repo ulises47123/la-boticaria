@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa de .ayuda</title>
+<style>
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#0b141a;color:#e9edef;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.chat{min-height:100vh;box-sizing:border-box;padding:12px 8px;background:#0b141a}
+.burbuja{box-sizing:border-box;max-width:min(80%,264px);background:#202c33;border-radius:8px 8px 8px 0;padding:6px 8px 4px 9px;font-size:16px;line-height:1.35;overflow-wrap:anywhere;word-wrap:break-word;position:relative}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere}
+.l{display:block;min-height:1.35em}
+.media{margin-bottom:6px}
+.media img,.media video{display:block;width:100%;height:auto;border-radius:6px}
+.sin-media{background:#111b21;color:#8696a0;padding:28px 10px;text-align:center;border-radius:6px;font-size:14px;white-space:normal}
+.cita{border-left:4px solid #06cf9c;background:rgba(134,150,160,.12);padding:1px 8px;border-radius:4px}
+.codigo{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:14px;background:rgba(0,0,0,.25);padding:6px 8px;border-radius:6px;white-space:pre-wrap;margin:2px 0;display:block}
+code{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:.92em;background:rgba(0,0,0,.25);padding:0 3px;border-radius:3px}
+a{color:#53bdeb;word-break:break-all}
+details.mas>summary{color:#53bdeb;cursor:pointer;margin:4px 0;list-style:none}
+details.mas>summary::-webkit-details-marker{display:none}
+.hora{text-align:right;font-size:11px;color:#8696a0;margin-top:2px}
+html.claro body{background:#efeae2;color:#111b21}
+html.claro .chat{background:#efeae2}
+html.claro .burbuja{background:#ffffff;color:#111b21}
+html.claro .sin-media{background:#f0f2f5;color:#667781}
+html.claro .cita{background:rgba(0,0,0,.05)}
+html.claro .codigo,html.claro code{background:rgba(0,0,0,.07)}
+html.claro a{color:#027eb5}
+html.claro details.mas>summary{color:#027eb5}
+html.claro .hora{color:#667781}
+</style>
+</head>
+<body>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l"><b>𝔸𝕪𝕦𝕕𝕒 𝕕𝕖 𝕃𝕒 𝔹𝕠𝕥𝕚𝕔𝕒𝕣𝕚𝕒</b></div><div class="l">&nbsp;</div><div class="l">Versión: 1.2</div><div class="l">Tiempo encendido: 3 h 12 min</div><div class="l">&nbsp;</div><div class="l"><b>Básicos</b></div><div class="l">.s · .sticker</div><div class="l"><i>Convierte una imagen o video en sticker.</i></div><div class="l">.sa</div><div class="l"><i>Sticker animado a partir de un video o GIF.</i></div><div class="l">.imagen &lt;texto&gt;</div><div class="l"><i>Busca una imagen y la manda.</i></div><div class="l">.circular</div><div class="l"><i>Convierte un video en círculo.</i></div><div class="l">.buscar · .play</div><div class="l"><i>Busca un video o canción y lo manda.</i></div><div class="l">.youtube &lt;enlace&gt;</div><div class="l"><i>Descarga un video de YouTube.</i></div><div class="l">.youtube-m &lt;enlace&gt;</div><div class="l"><i>Descarga solo el audio de YouTube.</i></div><div class="l">.ins &lt;enlace&gt; · .tiktok</div><div class="l"><i>Baja un video de Instagram o TikTok.</i></div><div class="l">.mica</div><div class="l"><i>Comando de ejemplo.</i></div><div class="l">.ayuda</div><div class="l"><i>Muestra esta ayuda.</i></div></div>
+<details class="mas"><summary>Leer más</summary>
+<div class="texto"><div class="l">.bot on</div><div class="l"><i>Enciende el bot en este grupo.</i></div><div class="l">.bot off</div><div class="l"><i>Apaga el bot en este grupo.</i></div><div class="l">&nbsp;</div><div class="l"><b>Grupo</b></div><div class="l">.admitir · .aceptar</div><div class="l"><i>Acepta las solicitudes para entrar, o agrega un número.</i></div><div class="l">&nbsp;</div><div class="l"><b>Avanzadas</b></div><div class="l">.kill · .sacar</div><div class="l"><i>Saca a la persona del grupo (el bot tiene que ser admin).</i></div><div class="l">&nbsp;</div><div class="l"><b>Más categorías</b></div><div class="l">.ayuda juegos — 4 comandos</div><div class="l">.ayuda economia — 4 comandos</div><div class="l">.ayuda propios — 1 comando</div><div class="l">&nbsp;</div><div class="l">Guía y descargas:</div><div class="l"><a href="https://ulises47123.github.io/la-boticaria-web/">https://ulises47123.github.io/la-boticaria-web/</a></div></div></details>
+<div class="hora">20:47</div>
+</div>
+</div>
+<script>
+(function(){
+ if(new URLSearchParams(location.search).get('tema')==='claro'){document.documentElement.classList.add('claro');}
+ var ds=document.querySelectorAll('details.mas');
+ for(var i=0;i<ds.length;i++){
+  ds[i].addEventListener('toggle',function(){
+   if(this.open){var s=this.querySelector('summary');if(s){s.style.display='none';}}
+  });
+ }
+})();</script>
+</body>
+</html>

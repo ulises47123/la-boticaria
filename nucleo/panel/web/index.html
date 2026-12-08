@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1017">
+<title>La boticaria · Panel</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header class="cabecera">
+  <div class="titulos">
+    <h1>La boticaria</h1>
+    <span class="marca">Panel de control</span>
+  </div>
+  <span id="chip-estado" class="chip-estado" role="status">CARGANDO</span>
+</header>
+
+<div id="barra-carga" class="barra-carga" role="status" aria-live="polite" hidden>
+  <p id="barra-texto" class="barra-texto"></p>
+  <div id="barra-pista" class="barra-pista"><div id="barra-relleno" class="barra-relleno"></div></div>
+</div>
+
+<div id="sesion-vencida" class="sesion-vencida" role="alert" hidden></div>
+
+<main id="contenido">
+  <div id="vista" class="vista"></div>
+</main>
+
+<nav class="navegacion" aria-label="Secciones">
+  <button type="button" class="nav-boton" data-vista="inicio">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+    <span>Inicio</span>
+  </button>
+  <button type="button" class="nav-boton" data-vista="comandos">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+    <span>Comandos</span>
+  </button>
+  <button type="button" class="nav-boton" data-vista="ia">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/><circle cx="12" cy="12" r="3"/></svg>
+    <span>IA</span>
+  </button>
+  <button type="button" class="nav-boton" data-vista="mas">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+    <span>Más</span>
+  </button>
+</nav>
+
+<div id="avisos" class="avisos" role="status" aria-live="polite"></div>
+
+<script src="panel.js"></script>
+</body>
+</html>

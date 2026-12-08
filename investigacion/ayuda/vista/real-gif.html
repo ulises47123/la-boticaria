@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa de .ayuda</title>
+<style>
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#0b141a;color:#e9edef;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.chat{min-height:100vh;box-sizing:border-box;padding:12px 8px;background:#0b141a}
+.burbuja{box-sizing:border-box;max-width:80%;background:#202c33;border-radius:8px 8px 8px 0;padding:6px 8px 4px 9px;font-size:16px;line-height:1.35;overflow-wrap:anywhere;word-wrap:break-word;position:relative}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere}
+.l{display:block;min-height:1.35em}
+.media{margin-bottom:6px}
+.media img,.media video{display:block;width:100%;height:auto;border-radius:6px}
+.sin-media{background:#111b21;color:#8696a0;padding:28px 10px;text-align:center;border-radius:6px;font-size:14px;white-space:normal}
+.cita{border-left:4px solid #06cf9c;background:rgba(134,150,160,.12);padding:1px 8px;border-radius:4px}
+.codigo{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:14px;background:rgba(0,0,0,.25);padding:6px 8px;border-radius:6px;white-space:pre-wrap;margin:2px 0;display:block}
+code{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:.92em;background:rgba(0,0,0,.25);padding:0 3px;border-radius:3px}
+a{color:#53bdeb;word-break:break-all}
+details.mas>summary{color:#53bdeb;cursor:pointer;margin:4px 0;list-style:none}
+details.mas>summary::-webkit-details-marker{display:none}
+.hora{text-align:right;font-size:11px;color:#8696a0;margin-top:2px}
+html.claro body{background:#efeae2;color:#111b21}
+html.claro .chat{background:#efeae2}
+html.claro .burbuja{background:#ffffff;color:#111b21}
+html.claro .sin-media{background:#f0f2f5;color:#667781}
+html.claro .cita{background:rgba(0,0,0,.05)}
+html.claro .codigo,html.claro code{background:rgba(0,0,0,.07)}
+html.claro a{color:#027eb5}
+html.claro details.mas>summary{color:#027eb5}
+html.claro .hora{color:#667781}
+</style>
+</head>
+<body>
+<div class="chat">
+<div class="burbuja">
+<div class="media"><video src="/propios/archivos/c378393c3d0494fa0ad8b4699d75b858" autoplay loop muted playsinline></video></div>
+<div class="texto"><div class="l"><b>𝗔𝘆𝘂𝗱𝗮 𝗱𝗲 𝗠𝗶𝗰𝗮</b></div><div class="l">&nbsp;</div><div class="l">Versión: 1.2.0</div><div class="l">Tiempo encendido: 0 min</div><div class="l">&nbsp;</div><div class="l"><b>Básicos</b></div><div class="l">/s · /sticker</div><div class="l">  Hace un sticker con una foto, un</div><div class="l">  video o un texto.</div><div class="l">/sa · /con-sonido</div><div class="l">  Hace un sticker animado con el</div><div class="l">  sonido de un video.</div><div class="l">/imagen · /toimg</div><div class="l">  Pasa un sticker a imagen PNG</div><div class="l">  (respondiendo a un sticker).</div><div class="l">/circular · /ptv</div><div class="l">  Convierte un video en circular:</div><div class="l">  uno tuyo, uno citado o de un</div><div class="l">  enlace.</div><div class="l">/buscar · /play</div><div class="l">  Busca una canción y la manda</div><div class="l">  como audio.</div><div class="l">/youtube · /yt</div><div class="l">  Baja un video de YouTube, por</div><div class="l">  nombre o enlace.</div></div>
+<details class="mas"><summary>Leer más</summary>
+<div class="texto"><div class="l">/youtube-m · /ytm</div><div class="l">  Baja el audio de YouTube como</div><div class="l">  mp3.</div><div class="l">/ins · /tiktok</div><div class="l">  Baja el video de Instagram,</div><div class="l">  TikTok u otra página.</div><div class="l">/ayuda · /help</div><div class="l">  Muestra esta lista. Con el</div><div class="l">  nombre de una categoría, solo</div><div class="l">  esa.</div><div class="l">/mica</div><div class="l">  Pregúntale algo a Mica.</div><div class="l">/bot on · /boton</div><div class="l">  Enciende el bot: vuelve a</div><div class="l">  responder.</div><div class="l">/bot off · /botoff</div><div class="l">  Apaga el bot: no responde a</div><div class="l">  nadie hasta que lo prendas.</div><div class="l">&nbsp;</div><div class="l"><b>Más categorías</b></div><div class="l">/ayuda grupo — 1 comando</div><div class="l">&nbsp;</div><div class="l">Guía y descargas:</div><div class="l"><a href="https://ulises47123.github.io/la-boticaria-web/">https://ulises47123.github.io/la-boticaria-web/</a></div></div></details>
+<div class="hora">20:28</div>
+</div>
+</div>
+<script>
+(function(){
+ if(new URLSearchParams(location.search).get('tema')==='claro'){document.documentElement.classList.add('claro');}
+ var ds=document.querySelectorAll('details.mas');
+ for(var i=0;i<ds.length;i++){
+  ds[i].addEventListener('toggle',function(){
+   if(this.open){var s=this.querySelector('summary');if(s){s.style.display='none';}}
+  });
+ }
+})();</script>
+</body>
+</html>

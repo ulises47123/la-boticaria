@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de .ayuda - La Boticaria</title>
+<style>
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#0b141a;color:#e9edef;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.chat{min-height:100vh;box-sizing:border-box;padding:12px 8px;background:#0b141a}
+.burbuja{box-sizing:border-box;max-width:min(80%,264px);background:#202c33;border-radius:8px 8px 8px 0;padding:6px 8px 4px 9px;font-size:16px;line-height:1.35;overflow-wrap:anywhere;word-wrap:break-word;position:relative}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere}
+.l{display:block;min-height:1.35em}
+.media{margin-bottom:6px}
+.media img,.media video{display:block;width:100%;height:auto;border-radius:6px}
+.sin-media{background:#111b21;color:#8696a0;padding:28px 10px;text-align:center;border-radius:6px;font-size:14px;white-space:normal}
+.cita{border-left:4px solid #06cf9c;background:rgba(134,150,160,.12);padding:1px 8px;border-radius:4px}
+.codigo{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:14px;background:rgba(0,0,0,.25);padding:6px 8px;border-radius:6px;white-space:pre-wrap;margin:2px 0;display:block}
+code{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:.92em;background:rgba(0,0,0,.25);padding:0 3px;border-radius:3px}
+a{color:#53bdeb;word-break:break-all}
+details.mas>summary{color:#53bdeb;cursor:pointer;margin:4px 0;list-style:none}
+details.mas>summary::-webkit-details-marker{display:none}
+.hora{text-align:right;font-size:11px;color:#8696a0;margin-top:2px}
+html.claro body{background:#efeae2;color:#111b21}
+html.claro .chat{background:#efeae2}
+html.claro .burbuja{background:#ffffff;color:#111b21}
+html.claro .sin-media{background:#f0f2f5;color:#667781}
+html.claro .cita{background:rgba(0,0,0,.05)}
+html.claro .codigo,html.claro code{background:rgba(0,0,0,.07)}
+html.claro a{color:#027eb5}
+html.claro details.mas>summary{color:#027eb5}
+html.claro .hora{color:#667781}
+
+.chat{min-height:0;padding:4px 8px 10px}
+.sec{padding-top:6px;border-top:2px solid #2a3942;margin-top:10px}
+.rotulo{font-size:22px;line-height:1.25;color:#e9edef;margin:14px 8px 6px;font-weight:700}
+.nota{font-size:15px;line-height:1.4;color:#8696a0;margin:4px 8px 8px}
+.etiqueta{font-size:15px;color:#8696a0;margin:10px 8px 2px}
+</style>
+</head>
+<body>
+<section class="sec">
+<h2 class="rotulo">0. Instrucciones y datos del celular</h2>
+<p class="nota">Abrí este archivo, sacá captura de cada parte y mandámela. Fijate si alguna letra se ve como cuadradito o signo raro.</p>
+<div class="nota" id="datos"></div>
+</section>
+<section class="sec">
+<h2 class="rotulo">1. Mensaje por defecto (distribución amplia)</h2>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l"><b>𝗔𝘆𝘂𝗱𝗮 𝗱𝗲 𝗟𝗮 𝗕𝗼𝘁𝗶𝗰𝗮𝗿𝗶𝗮</b></div><div class="l">&nbsp;</div><div class="l">Versión: 1.2</div><div class="l">Tiempo encendido: 3 h 12 min</div><div class="l">&nbsp;</div><div class="l"><b>Básicos</b></div><div class="l">.s · .sticker</div><div class="l"><i>Convierte una imagen o video en sticker.</i></div><div class="l">.sa</div><div class="l"><i>Sticker animado a partir de un video o GIF.</i></div><div class="l">.imagen &lt;texto&gt;</div><div class="l"><i>Busca una imagen y la manda.</i></div><div class="l">.circular</div><div class="l"><i>Convierte un video en círculo.</i></div><div class="l">.buscar · .play</div><div class="l"><i>Busca un video o canción y lo manda.</i></div><div class="l">.youtube &lt;enlace&gt;</div><div class="l"><i>Descarga un video de YouTube.</i></div><div class="l">.youtube-m &lt;enlace&gt;</div><div class="l"><i>Descarga solo el audio de YouTube.</i></div><div class="l">.ins &lt;enlace&gt; · .tiktok</div><div class="l"><i>Baja un video de Instagram o TikTok.</i></div><div class="l">.mica</div><div class="l"><i>Comando de ejemplo.</i></div><div class="l">.ayuda</div><div class="l"><i>Muestra esta ayuda.</i></div><div class="l">.bot on</div><div class="l"><i>Enciende el bot en este grupo.</i></div><div class="l">.bot off</div><div class="l"><i>Apaga el bot en este grupo.</i></div><div class="l">&nbsp;</div><div class="l"><b>Grupo</b></div><div class="l">.admitir · .aceptar</div><div class="l"><i>Acepta las solicitudes para entrar, o agrega un número.</i></div><div class="l">&nbsp;</div><div class="l"><b>Avanzadas</b></div><div class="l">.kill · .sacar</div><div class="l"><i>Saca a la persona del grupo (el bot tiene que ser admin).</i></div><div class="l">&nbsp;</div><div class="l"><b>Más categorías</b></div><div class="l">.ayuda juegos — 4 comandos</div><div class="l">.ayuda economia — 4 comandos</div><div class="l">.ayuda propios — 1 comando</div><div class="l">&nbsp;</div><div class="l">Guía y descargas:</div><div class="l"><a href="https://ulises47123.github.io/la-boticaria-web/">https://ulises47123.github.io/la-boticaria-web/</a></div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+</section>
+<section class="sec">
+<h2 class="rotulo">2. Con banner de imagen y distribución compacta</h2>
+<div class="chat">
+<div class="burbuja">
+<div class="media"><img src="data:image/png;base64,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" alt="Imagen"></div>
+<div class="texto"><div class="l"><b>𝗔𝘆𝘂𝗱𝗮 𝗱𝗲 𝗟𝗮 𝗕𝗼𝘁𝗶𝗰𝗮𝗿𝗶𝗮</b></div><div class="l">&nbsp;</div><div class="l">Versión: 1.2</div><div class="l">Tiempo encendido: 3 h 12 min</div><div class="l">&nbsp;</div><div class="l"><b>Básicos</b></div><div class="l">.s · .sticker — <i>Convierte una imagen o video en sticker.</i></div><div class="l">.sa — <i>Sticker animado a partir de un video o GIF.</i></div><div class="l">.imagen &lt;texto&gt; — <i>Busca una imagen y la manda.</i></div><div class="l">.circular — <i>Convierte un video en círculo.</i></div><div class="l">.buscar · .play — <i>Busca un video o canción y lo manda.</i></div><div class="l">.youtube &lt;enlace&gt; — <i>Descarga un video de YouTube.</i></div><div class="l">.youtube-m &lt;enlace&gt; — <i>Descarga solo el audio de YouTube.</i></div><div class="l">.ins &lt;enlace&gt; · .tiktok — <i>Baja un video de Instagram o TikTok.</i></div><div class="l">.mica — <i>Comando de ejemplo.</i></div><div class="l">.ayuda — <i>Muestra esta ayuda.</i></div><div class="l">.bot on — <i>Enciende el bot en este grupo.</i></div><div class="l">.bot off — <i>Apaga el bot en este grupo.</i></div><div class="l">&nbsp;</div><div class="l"><b>Grupo</b></div><div class="l">.admitir · .aceptar — <i>Acepta las solicitudes para entrar, o agrega un número.</i></div><div class="l">&nbsp;</div><div class="l"><b>Comandos de este bot</b></div><div class="l">.hola — <i>Saludo personalizado del grupo.</i></div><div class="l">&nbsp;</div><div class="l"><b>Más categorías</b></div><div class="l">.ayuda juegos — 4 comandos</div><div class="l">.ayuda economia — 4 comandos</div><div class="l">.ayuda avanzadas — 1 comando</div><div class="l">&nbsp;</div><div class="l">Guía y descargas:</div><div class="l"><a href="https://ulises47123.github.io/la-boticaria-web/">https://ulises47123.github.io/la-boticaria-web/</a></div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+</section>
+<section class="sec">
+<h2 class="rotulo">3. Tipos de letra</h2>
+<p class="nota">Una burbuja por estilo. Línea 1: título. Línea 2: Juegos. Línea 3: Economía con acentos en modo dejar. Línea 4: Economía con acentos en modo combinar.</p>
+<div class="etiqueta">Normal (sin estilo) (normal)</div>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l">Ayuda de La Boticaria</div><div class="l">Juegos</div><div class="l">Economía</div><div class="l">Economía</div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+<div class="etiqueta">Versalitas (versalitas)</div>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l">ᴀʏᴜᴅᴀ ᴅᴇ ʟᴀ ʙᴏᴛɪᴄᴀʀɪᴀ</div><div class="l">ᴊᴜᴇɢᴏꜱ</div><div class="l">ᴇᴄᴏɴᴏᴍíᴀ</div><div class="l">ᴇᴄᴏɴᴏᴍɪ́ᴀ</div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+<div class="etiqueta">Negrita sans (sans_negrita)</div>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l">𝗔𝘆𝘂𝗱𝗮 𝗱𝗲 𝗟𝗮 𝗕𝗼𝘁𝗶𝗰𝗮𝗿𝗶𝗮</div><div class="l">𝗝𝘂𝗲𝗴𝗼𝘀</div><div class="l">𝗘𝗰𝗼𝗻𝗼𝗺í𝗮</div><div class="l">𝗘𝗰𝗼𝗻𝗼𝗺𝗶́𝗮</div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+<div class="etiqueta">Cursiva matematica (cursiva)</div>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l">𝐴𝑦𝑢𝑑𝑎 𝑑𝑒 𝐿𝑎 𝐵𝑜𝑡𝑖𝑐𝑎𝑟𝑖𝑎</div><div class="l">𝐽𝑢𝑒𝑔𝑜𝑠</div><div class="l">𝐸𝑐𝑜𝑛𝑜𝑚í𝑎</div><div class="l">𝐸𝑐𝑜𝑛𝑜𝑚𝑖́𝑎</div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+<div class="etiqueta">Doble trazo (doble_trazo)</div>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l">𝔸𝕪𝕦𝕕𝕒 𝕕𝕖 𝕃𝕒 𝔹𝕠𝕥𝕚𝕔𝕒𝕣𝕚𝕒</div><div class="l">𝕁𝕦𝕖𝕘𝕠𝕤</div><div class="l">𝔼𝕔𝕠𝕟𝕠𝕞í𝕒</div><div class="l">𝔼𝕔𝕠𝕟𝕠𝕞𝕚́𝕒</div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+<div class="etiqueta">Circulado (circulado)</div>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l">Ayuda de La Boticaria</div><div class="l">Ⓙⓤⓔⓖⓞⓢ</div><div class="l">Ⓔⓒⓞⓝⓞⓜíⓐ</div><div class="l">Ⓔⓒⓞⓝⓞⓜⓘ́ⓐ</div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+</section>
+<section class="sec">
+<h2 class="rotulo">4. Formato de WhatsApp</h2>
+<p class="nota">Negrita, cursiva, tachado, código en línea, bloque de código y cita.</p>
+<div class="chat">
+<div class="burbuja">
+<div class="texto"><div class="l"><b>Negrita</b> y <i>cursiva</i> y <s>tachado</s></div><div class="l"><code>código en línea</code></div><div class="codigo">bloque de código
+  con sangría</div><div class="l cita">Cita de ejemplo</div><div class="l">Enlace: <a href="https://ulises47123.github.io/la-boticaria-web/">https://ulises47123.github.io/la-boticaria-web/</a></div></div>
+<div class="hora">20:47</div>
+</div>
+</div>
+</section>
+<script>
+(function(){
+ if(new URLSearchParams(location.search).get('tema')==='claro'){document.documentElement.classList.add('claro');}
+ var ds=document.querySelectorAll('details.mas');
+ for(var i=0;i<ds.length;i++){
+  ds[i].addEventListener('toggle',function(){
+   if(this.open){var s=this.querySelector('summary');if(s){s.style.display='none';}}
+  });
+ }
+})();
+(function(){
+ var d=document.getElementById('datos');if(!d){return;}
+ var ua=navigator.userAgent||'';
+ var so=ua.match(/\(([^)]*)\)/);var ch=ua.match(/Chrome\/([\d.]+)/);
+ d.textContent='Navegador: '+(so?so[1]:'desconocido')+(ch?' · Chrome '+ch[1]:'')+
+  ' · Pantalla: '+screen.width+' px (ventana '+window.innerWidth+' px, densidad '+window.devicePixelRatio+')';
+})();</script>
+</body>
+</html>

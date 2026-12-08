@@ -1,0 +1,20 @@
+# local/sensible
+datos-pc/
+
+# builds / temporales
+nucleo/build/
+app/build/
+
+# claves
+*.keystore
+*.jks
+*.pem
+*.key
+
+# OS
+.DS_Store
+Thumbs.db
+
+# repos embebidos locales
+referencias/
+sitio/
