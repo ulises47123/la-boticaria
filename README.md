@@ -6,14 +6,20 @@
 
 Bot de WhatsApp para Android. Responde a comandos en el chat (stickers, descargas, juegos, utilidades y más).
 
-## Descargar APK (v1.2.0)
+## Descargar APK (v1.3.0)
 
-- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.2.0-arm64.apk](https://github.com/ulises47123/la-boticaria/raw/main/app/apk/la-boticaria-nativa-1.2.0-arm64.apk)
-- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.2.0-arm32.apk](https://github.com/ulises47123/la-boticaria/raw/main/app/apk/la-boticaria-nativa-1.2.0-arm32.apk)
+- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.3.0-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.0/la-boticaria-nativa-1.3.0-arm64.apk)
+- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.3.0-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.0/la-boticaria-nativa-1.3.0-arm32.apk)
 
-## Novedades 1.2.0
+Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las versiones: [Releases](https://github.com/ulises47123/la-boticaria/releases)
 
-- Fix en `.buscar` (YouTube): se agrega detección/reintento ante errores transitorios (403/429/red) para evitar fallos al descargar audio.
+## Novedades 1.3.0
+
+- **Respaldo completo:** toda la configuración en un .zip (sin la sesión de WhatsApp), para respaldo o para pasar el bot a otro celular.
+- **Descargas `.ins` mejoradas:** enlaces cortos (share.google, Facebook, vt.tiktok), fotos y carruseles como foto o sticker (`.ins s` fuerza sticker), planes B y C si un método falla, y videos pesados en menor calidad, comprimidos o como documento.
+- **Prompt por chat:** `.<asistente> modo <prompt>` elige la personalidad de la IA en cada chat. Prompts nuevos: Coqueta y Agresiva.
+- **Mis notas (RAG):** en Ajustes avanzados, apagado por defecto. Cargás notas y documentos (TXT, MD, CSV, PDF, DOCX, notas de NotebookLM) y la IA responde con esa información. Una base distinta por chat (`.<asistente> base <nombre>`) y `.nota <texto>` para anotar desde WhatsApp.
+- Ya no reacciona a comandos que no existen.
 
 ## Comandos
 
@@ -25,7 +31,8 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.buscar <texto>` | Busca una canción en YouTube y la envía como audio |
 | `.yt <url o texto>` | Descarga video de YouTube |
 | `.yt-m <url o texto>` | Descarga audio de YouTube |
-| `.ins <url>` | Descarga de enlace (Instagram/TikTok/etc.) |
+| `.ins <url>` | Descarga de enlace (Instagram/TikTok/Facebook/X, fotos y videos) |
+| `.nota <texto>` | Agrega una nota a la base del chat (Mis notas) |
 
 ## Compilar
 
