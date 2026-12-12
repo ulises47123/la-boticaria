@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -20,18 +21,20 @@ var (
 	reVideo    = regexp.MustCompile(`Video:.*?(\d{2,5})x(\d{2,5})`)
 	reGiro     = regexp.MustCompile(`rotation of (-?\d+(?:\.\d+)?) degrees`)
 	reFps      = regexp.MustCompile(`, (\d+(?:\.\d+)?) fps`)
+	reCodec    = regexp.MustCompile(`Video: (\w+)`)
 )
 
 // infoMedio es lo que se sabe de un archivo multimedia por la salida de ffmpeg -i.
 type infoMedio struct {
 	segundos    float64
 	audio       bool
-	ancho, alto int // 0 si no tiene video o imagen
-	fps         int // fps del video original (30 si no se puede leer), como en sticker.js
+	ancho, alto int    // 0 si no tiene video o imagen
+	fps         int    // fps del video original (30 si no se puede leer), como en sticker.js
+	codec       string // códec del primer video en minúsculas ("h264", "hevc"...); "" si no tiene video
 }
 
-// sondear lee duración, audio y tamaño con `ffmpeg -i`. ffmpeg sin salida siempre termina con error:
-// lo que importa es el texto de stderr. Si el propio ffmpeg no arranca, devuelve error.
+// sondear lee duración, audio, tamaño y códec con `ffmpeg -i`. ffmpeg sin salida siempre termina con
+// error: lo que importa es el texto de stderr. Si el propio ffmpeg no arranca, devuelve error.
 func (h *Herramientas) sondear(ctx context.Context, ruta string) (infoMedio, error) {
 	ctx, cancelar := context.WithTimeout(ctx, 20*time.Second)
 	defer cancelar()
@@ -53,6 +56,9 @@ func (h *Herramientas) sondear(ctx context.Context, ruta string) (infoMedio, err
 			info.fps = int(math.Round(f))
 		}
 	}
+	if m := reCodec.FindStringSubmatch(stderr); m != nil {
+		info.codec = strings.ToLower(m[1])
+	}
 	if m := reVideo.FindStringSubmatch(stderr); m != nil {
 		info.ancho, _ = strconv.Atoi(m[1])
 		info.alto, _ = strconv.Atoi(m[2])
@@ -67,20 +73,40 @@ func (h *Herramientas) sondear(ctx context.Context, ruta string) (infoMedio, err
 	return info, nil
 }
 
+// resultadoCircular es lo que devuelve un intento de video circular.
+type resultadoCircular struct {
+	mp4      []byte
+	segundos int
+}
+
 // Circular convierte un video (o GIF/webp animado) en un mp4 cuadrado de 480x480 para mandarlo como
 // video circular: recorte centrado, H.264 baseline y audio AAC si el original lo tiene. Corta a 120 s.
-// Devuelve también la duración del resultado en segundos.
+// Devuelve también la duración del resultado en segundos. Si ffmpeg falla, prueba las reparaciones de
+// la entrada (ver reintentarConPlanes).
 func (h *Herramientas) Circular(ctx context.Context, video []byte) (mp4 []byte, segundos int, err error) {
 	t, err := h.nuevoTrabajo(video)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer t.borrar()
-	origen, err := h.sondear(ctx, t.entrada)
+	res, err := reintentarConPlanes(ctx, h, t, "video circular", cartelCircular,
+		func(t *trabajo) (resultadoCircular, error) { return h.circularIntento(ctx, t) })
 	if err != nil {
 		return nil, 0, err
 	}
-	salida := t.ruta("circular.mp4")
+	return res.mp4, res.segundos, nil
+}
+
+// circularIntento arma el mp4 circular desde t.entrada. Los errores de ffmpeg salen sin cambiar, para
+// que el reintento los reconozca como fallas de conversión.
+func (h *Herramientas) circularIntento(ctx context.Context, t *trabajo) (resultadoCircular, error) {
+	var cero resultadoCircular
+	origen, err := h.sondear(ctx, t.entrada)
+	if err != nil {
+		return cero, err
+	}
+	t.n++
+	salida := t.ruta(fmt.Sprintf("circular-%d.mp4", t.n))
 	// el recorte es cuadrado y centrado: min(iw,ih) de los dos lados. Las comas van escapadas para ffmpeg.
 	filtro := `crop=min(iw\,ih):min(iw\,ih),scale=480:480,fps=30,format=yuv420p`
 	args := []string{"-y", "-hide_banner", "-loglevel", "error", "-i", t.entrada,
@@ -96,26 +122,22 @@ func (h *Herramientas) Circular(ctx context.Context, video []byte) (mp4 []byte, 
 	_, stderr, err := h.correr(ctx, args...)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, 0, ctx.Err()
+			return cero, ctx.Err()
 		}
-		detalle := cola(stderr, 200)
-		if detalle == "" {
-			detalle = err.Error()
-		}
-		return nil, 0, usuario("No se pudo armar el video circular: " + detalle)
+		return cero, fallo("ffmpeg no pudo armar el video circular", err, stderr)
 	}
-	mp4, err = os.ReadFile(salida)
+	mp4, err := os.ReadFile(salida)
 	if err != nil {
-		return nil, 0, usuario("No se pudo armar el video circular: " + err.Error())
+		return cero, usuario("No se pudo armar el video circular: " + err.Error())
 	}
 	if len(mp4) == 0 {
-		return nil, 0, usuario("El video circular salió vacío.")
+		return cero, usuario("El video circular salió vacío.")
 	}
 	res, err := h.sondear(ctx, salida)
 	if err != nil {
-		return nil, 0, err
+		return cero, err
 	}
-	return mp4, int(math.Round(res.segundos)), nil
+	return resultadoCircular{mp4: mp4, segundos: int(math.Round(res.segundos))}, nil
 }
 
 // Miniatura saca el primer cuadro del video como JPEG chico (lado máximo 320, unos 10 KB como mucho).

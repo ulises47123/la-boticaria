@@ -188,6 +188,13 @@ func (h *Herramientas) StickerAnimado(ctx context.Context, video []byte, segundo
 		return nil, err
 	}
 	defer t.borrar()
+	return reintentarConPlanes(ctx, h, t, "sticker animado", cartelSticker,
+		func(t *trabajo) ([]byte, error) { return h.animadoIntento(ctx, t, tope) })
+}
+
+// animadoIntento arma el sticker animado desde t.entrada: quita las barras negras, mira la duración real
+// del video y elige tamaño y fps para entrar en 1 MB.
+func (h *Herramientas) animadoIntento(ctx context.Context, t *trabajo, tope float64) ([]byte, error) {
 	recorte, err := h.barrasNegras(ctx, t, tope)
 	if err != nil {
 		return nil, err
@@ -250,25 +257,39 @@ func (h *Herramientas) StickerConSonido(ctx context.Context, video []byte) (webp
 		return nil, nil, err
 	}
 	defer t.borrar()
-	ogg, segundos, err := h.audio(ctx, t, segundosConSonido)
+	res, err := reintentarConPlanes(ctx, h, t, "sticker con sonido", cartelSticker,
+		func(t *trabajo) (resultadoSonido, error) { return h.sonidoIntento(ctx, t) })
 	if err != nil {
 		return nil, nil, err
+	}
+	return res.webp, res.ogg, nil
+}
+
+// resultadoSonido es lo que devuelve un intento de sticker con sonido.
+type resultadoSonido struct{ webp, ogg []byte }
+
+// sonidoIntento arma el sticker con sonido desde t.entrada: saca el audio, quita las barras y elige
+// tamaño y fps para entrar en el límite. El audio se saca de nuevo en cada intento.
+func (h *Herramientas) sonidoIntento(ctx context.Context, t *trabajo) (resultadoSonido, error) {
+	ogg, segundos, err := h.audio(ctx, t, segundosConSonido)
+	if err != nil {
+		return resultadoSonido{}, err
 	}
 	recorte, err := h.barrasNegras(ctx, t, segundos)
 	if err != nil {
-		return nil, nil, err
+		return resultadoSonido{}, err
 	}
 	orig, err := h.sondear(ctx, t.entrada)
 	if err != nil {
-		return nil, nil, err
+		return resultadoSonido{}, err
 	}
 	sum := sha256.Sum256(ogg)
-	webp, err = h.elegirFluido(ctx, t, segundos, recorte, base64.StdEncoding.EncodeToString(sum[:]),
+	webp, err := h.elegirFluido(ctx, t, segundos, recorte, base64.StdEncoding.EncodeToString(sum[:]),
 		maxConSonido, fpsMinimo(segundos), min(fpsMaxSticker, orig.fps))
 	if err != nil {
-		return nil, nil, err
+		return resultadoSonido{}, err
 	}
-	return webp, ogg, nil
+	return resultadoSonido{webp: webp, ogg: ogg}, nil
 }
 
 // StickerAImagen convierte un sticker (webp) en PNG con transparencia, primer cuadro si es animado.
