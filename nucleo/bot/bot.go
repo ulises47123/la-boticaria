@@ -109,6 +109,8 @@ type Opciones struct {
 	IntervaloEdicion time.Duration
 	// IA es el asistente (/mica). Opcional: nil deja el comando sin efecto.
 	IA Asistente
+	// Notas es el RAG "Mis notas" (/nota, bases por chat). Opcional: nil apaga las notas.
+	Notas Notas
 	// UmbralReaccion es cuánto tarda un pedido antes de poner ⏳. 0 = 1,5 s; negativo = sin reacción
 	// de espera (los tests lo usan).
 	UmbralReaccion time.Duration
@@ -128,6 +130,7 @@ type Bot struct {
 	conv      Conversor
 	bajador   Descargas // nil si no hay yt-dlp/ffmpeg
 	ia        Asistente // nil si no hay motor de IA
+	notas     Notas     // nil si no hay "Mis notas"
 	pedidos   *pedidos
 	intervalo time.Duration
 	umbral    time.Duration // ver Opciones.UmbralReaccion (ya con el valor por defecto)
@@ -181,6 +184,7 @@ func Nuevo(o Opciones) *Bot {
 		conv:           o.Conversor,
 		bajador:        o.Descargas,
 		ia:             o.IA,
+		notas:          o.Notas,
 		pedidos:        nuevosPedidos(),
 		intervalo:      intervalo,
 		umbral:         umbral,
@@ -251,6 +255,39 @@ func (b *Bot) FijarPermitidos(jids []string) error {
 	nueva := b.cfg
 	nueva.Permitidos = lista
 	return b.guardarLocked(nueva)
+}
+
+// ConfigCompleta devuelve una copia de toda la configuración (la que se guarda en config.json).
+func (b *Bot) ConfigCompleta() Config {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	c := b.cfg
+	c.Permitidos = append([]string{}, b.cfg.Permitidos...)
+	c.Prefijos = append([]string{}, b.cfg.Prefijos...)
+	c.Administradores = append([]string{}, b.cfg.Administradores...)
+	if b.cfg.Comandos != nil {
+		c.Comandos = make(map[string]bool, len(b.cfg.Comandos))
+		for id, v := range b.cfg.Comandos {
+			c.Comandos[id] = v
+		}
+	}
+	return c
+}
+
+// ReemplazarConfig reemplaza toda la configuración (incluido "pausado") por c, después de validarla con
+// ValidarConfig, y la guarda en RutaConfig. Si algo no es válido o no se puede guardar, no cambia nada.
+func (b *Bot) ReemplazarConfig(c Config) error {
+	nueva, err := ValidarConfig(c)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.guardarLocked(nueva); err != nil {
+		return fmt.Errorf("no se pudo guardar la configuración: %w", err)
+	}
+	b.fijarPaqueteLocked()
+	return nil
 }
 
 // guardarLocked aplica la configuración y la escribe en RutaConfig. Debe llamarse con mu tomado.
@@ -447,6 +484,11 @@ func (b *Bot) ejecutar(e *events.Message) {
 		if !b.puedeAdministrar(e) {
 			return
 		}
+	} else if cmd == "nota" {
+		// /nota: silencio total salvo para el dueño con "Mis notas" encendido.
+		if b.Pausado() || !b.puedeNota(e) {
+			return
+		}
 	} else {
 		if b.Pausado() || !b.comandoEncendido(idComando(cmd)) {
 			return
@@ -489,6 +531,8 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 		return b.comandoBot(e, resto), ""
 	case "ayuda":
 		return b.comandoAyuda(e, resto, rx)
+	case "nota":
+		return b.comandoNota(e, resto), ""
 	}
 	return "", ""
 }

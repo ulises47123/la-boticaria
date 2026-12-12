@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,9 +21,22 @@ var reEntrada = regexp.MustCompile(`^(comandos\.json|archivos\.json|imagenes/[0-
 
 const maxJSONExportacion = 4 << 20
 
+// elementosBiblioteca son lo que una importación reemplaza en la carpeta de propios.
+var elementosBiblioteca = []string{dirImagenes, dirGifs, archivoComandos, archivoBiblioteca}
+
 // Exportar escribe un zip con comandos.json, archivos.json y los archivos de la biblioteca. Sirve para
 // pasar la configuración a otro teléfono con Importar.
 func (a *Almacen) Exportar(w io.Writer) error {
+	zw := zip.NewWriter(w)
+	if err := a.EscribirEnZip(zw, ""); err != nil {
+		return err
+	}
+	return zw.Close()
+}
+
+// EscribirEnZip agrega a un zip abierto las mismas entradas que Exportar, con prefijo delante de cada
+// nombre (por ejemplo "propios/" dentro del respaldo completo). No cierra el zip.
+func (a *Almacen) EscribirEnZip(zw *zip.Writer, prefijo string) error {
 	a.mu.Lock()
 	cmds := make([]Comando, 0, len(a.comandos))
 	for _, c := range a.comandos {
@@ -39,39 +53,35 @@ func (a *Almacen) Exportar(w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	zw := zip.NewWriter(w)
-	if err := agregarBytes(zw, archivoComandos, com); err != nil {
+	if err := agregarBytes(zw, prefijo+archivoComandos, com); err != nil {
 		return err
 	}
-	if err := agregarBytes(zw, archivoBiblioteca, bib); err != nil {
+	if err := agregarBytes(zw, prefijo+archivoBiblioteca, bib); err != nil {
 		return err
 	}
 	for _, f := range arch {
 		if f.Tipo == TipoImagen {
-			if err := agregarArchivo(zw, a.rutaMostrar(f), "imagenes/"+f.ID+"."+f.Formato); err != nil {
+			if err := agregarArchivo(zw, a.rutaMostrar(f), prefijo+"imagenes/"+f.ID+"."+f.Formato); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := agregarArchivo(zw, a.rutaEnvio(f), "gifs/"+f.ID+".mp4"); err != nil {
+		if err := agregarArchivo(zw, a.rutaEnvio(f), prefijo+"gifs/"+f.ID+".mp4"); err != nil {
 			return err
 		}
 		if f.Formato == "gif" {
-			if err := agregarArchivo(zw, a.rutaMostrar(f), "gifs/"+f.ID+".gif"); err != nil {
+			if err := agregarArchivo(zw, a.rutaMostrar(f), prefijo+"gifs/"+f.ID+".gif"); err != nil {
 				return err
 			}
 		}
 	}
-	return zw.Close()
+	return nil
 }
 
 // Importar reemplaza toda la configuración (comandos y biblioteca) por la de una exportación. Revisa
 // cada entrada: nombres permitidos, tamaños, cupos, y que cada imagen o GIF sea lo que dice ser.
 // Si algo no cuadra, no cambia nada.
 func (a *Almacen) Importar(r io.Reader) error {
-	a.subida.Lock()
-	defer a.subida.Unlock()
-
 	tmp, err := os.MkdirTemp(a.carpeta, "importar-")
 	if err != nil {
 		return fmt.Errorf("No pude preparar la importación: %v", err)
@@ -105,46 +115,168 @@ func (a *Almacen) Importar(r io.Reader) error {
 		}
 	}
 
-	cmds, arch, err := a.leerImportacion(stage, vistos)
+	im, err := a.preparar(stage)
 	if err != nil {
 		return err
+	}
+	defer im.Descartar()
+	if _, err := a.Aplicar(im); err != nil {
+		return err
+	}
+	return nil
+}
+
+// Importacion es una exportación ya revisada (comandos, biblioteca y archivos extraídos), todavía sin
+// aplicar. Aplicar la mete en la biblioteca; Descartar borra lo que quedó guardado para poder deshacerla.
+type Importacion struct {
+	// Comandos y Archivos son las cantidades que trae la exportación.
+	Comandos int
+	Archivos int
+
+	origen string   // carpeta con comandos.json, archivos.json, imagenes/ y gifs/
+	medios []string // rutas relativas (con /) de las imágenes y GIF dentro de origen
+	lista  []Comando
+	arch   []Archivo
+	previo string // carpeta con lo que había antes; existe desde Aplicar hasta Descartar
+}
+
+// Preparar revisa una carpeta con la forma de una exportación (comandos.json, archivos.json, imagenes/ y
+// gifs/) sin tocar ninguna biblioteca. Usa los cupos por defecto, que son los de todos los Almacen.
+func Preparar(origen string) (*Importacion, error) {
+	a := &Almacen{lim: limitesPorDefecto(), ahora: time.Now}
+	return a.preparar(origen)
+}
+
+// preparar revisa la carpeta con los cupos de este almacén: lee los JSON, valida cada archivo contra su
+// contenido real y deja listo lo que se aplicará.
+func (a *Almacen) preparar(origen string) (*Importacion, error) {
+	vistos := map[string]bool{}
+	var medios []string
+	err := filepath.WalkDir(origen, func(ruta string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(origen, ruta)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		vistos[rel] = true
+		if !strings.HasSuffix(rel, ".json") {
+			medios = append(medios, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("No pude leer la exportación: %v", err)
+	}
+	cmds, arch, err := a.leerImportacion(origen, vistos)
+	if err != nil {
+		return nil, err
 	}
 	lista, err := a.validarCarga(cmds, arch)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return &Importacion{Comandos: len(lista), Archivos: len(arch), origen: origen, medios: medios, lista: lista, arch: arch}, nil
+}
 
+// Aplicar reemplaza los comandos y la biblioteca por los de la importación. Devuelve una función que
+// vuelve todo a como estaba (la usa el respaldo completo si una parte posterior falla). Si algo falla
+// aquí, deja todo como estaba y devuelve el error.
+func (a *Almacen) Aplicar(im *Importacion) (func() error, error) {
+	a.subida.Lock()
+	defer a.subida.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var medios []string
-	for name := range vistos {
-		if !strings.HasSuffix(name, ".json") {
-			medios = append(medios, name)
+
+	if im.previo != "" {
+		return nil, errors.New("Esa importación ya se aplicó.")
+	}
+	previo, err := os.MkdirTemp(a.carpeta, "previo-")
+	if err != nil {
+		return nil, fmt.Errorf("No pude preparar la importación: %v", err)
+	}
+	im.previo = previo
+	prevCmds, prevArch, prevRoto := a.comandos, a.archivos, a.roto
+
+	// Lo que hay ahora se aparta (mover dentro de la misma carpeta es instantáneo, aunque haya muchos archivos).
+	var apartados []string
+	fallo := func(err error) (func() error, error) {
+		if verr := a.volver(previo, apartados); verr != nil {
+			err = fmt.Errorf("%w (y no pude volver atrás: %v)", err, verr)
+		}
+		a.comandos, a.archivos, a.roto = prevCmds, prevArch, prevRoto
+		return nil, err
+	}
+	for _, e := range elementosBiblioteca {
+		if _, err := os.Stat(a.ruta(e)); err != nil {
+			continue
+		}
+		if err := os.Rename(a.ruta(e), filepath.Join(previo, e)); err != nil {
+			return fallo(fmt.Errorf("No pude apartar «%s»: %v", e, err))
+		}
+		apartados = append(apartados, e)
+	}
+	for _, dir := range []string{dirImagenes, dirGifs} {
+		if err := os.MkdirAll(a.ruta(dir), 0o755); err != nil {
+			return fallo(err)
 		}
 	}
-	for _, name := range medios {
+	for _, name := range im.medios {
 		destino := a.ruta(filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(destino), 0o755); err != nil {
+			return fallo(err)
+		}
+		if err := os.Rename(filepath.Join(im.origen, filepath.FromSlash(name)), destino); err != nil {
+			return fallo(fmt.Errorf("No pude mover «%s»: %v", name, err))
+		}
+	}
+	if err := a.guardar(im.lista, im.arch); err != nil {
+		return fallo(err)
+	}
+	a.comandos, a.archivos, a.roto = im.lista, im.arch, nil
+
+	deshacer := func() error {
+		a.subida.Lock()
+		defer a.subida.Unlock()
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if err := a.volver(previo, apartados); err != nil {
 			return err
 		}
-		if err := os.Rename(filepath.Join(stage, filepath.FromSlash(name)), destino); err != nil {
-			return fmt.Errorf("No pude mover «%s»: %v", name, err)
+		a.comandos, a.archivos, a.roto = prevCmds, prevArch, prevRoto
+		return nil
+	}
+	return deshacer, nil
+}
+
+// volver quita de la biblioteca lo que se puso y devuelve a su sitio lo que estaba apartado en previo.
+// Quien llama tiene el candado.
+func (a *Almacen) volver(previo string, apartados []string) error {
+	var errs []error
+	for _, e := range elementosBiblioteca {
+		if err := os.RemoveAll(a.ruta(e)); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	if err := a.guardar(lista, arch); err != nil {
-		return err
-	}
-	a.comandos, a.archivos, a.roto = lista, arch, nil
-	// Lo que había antes y no vino en la exportación se borra.
-	for _, dir := range []string{dirImagenes, dirGifs} {
-		ents, _ := os.ReadDir(a.ruta(dir))
-		for _, e := range ents {
-			if !vistos[dir+"/"+e.Name()] {
-				_ = os.Remove(a.ruta(dir, e.Name()))
-			}
+	for _, e := range apartados {
+		if err := os.Rename(filepath.Join(previo, e), a.ruta(e)); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
+}
+
+// Descartar borra la copia de lo que había antes de Aplicar. Después de esto no se puede deshacer.
+func (im *Importacion) Descartar() {
+	if im.previo != "" {
+		_ = os.RemoveAll(im.previo)
+		im.previo = ""
+	}
 }
 
 // leerImportacion lee los dos JSON de la carpeta temporal y revisa cada archivo de la biblioteca

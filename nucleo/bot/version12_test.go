@@ -100,6 +100,11 @@ func (f *bajadorBloqueado) Enlace(context.Context, string, descargas.Avance) (*d
 	return f.video, nil
 }
 
+func (f *bajadorBloqueado) Contenido(context.Context, string, descargas.Avance) (*descargas.Resultado, error) {
+	<-f.gate
+	return &descargas.Resultado{Video: f.video}, nil
+}
+
 func TestReaccionRapidaSoloCheck(t *testing.T) {
 	g := &grabador{ident: []types.JID{yo}}
 	gr := &grabadorReacciones{grabador: g}

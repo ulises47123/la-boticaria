@@ -99,14 +99,48 @@ func (m *Motor) guardarLocked() error {
 	return nil
 }
 
-// Ajustar cambia ajustes generales y guarda. No permite tocar Claves ni Prompts.
+// ConfigCompleta devuelve una copia de la configuración con las claves sin enmascarar (para el respaldo).
+func (m *Motor) ConfigCompleta() Config {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return copiarConfig(m.cfg)
+}
+
+// ReemplazarConfig reemplaza toda la configuración por c y la guarda. Con conservarClaves, las claves
+// actuales quedan como estaban; si no, quedan las de c. Si c no es válida o no se puede guardar, no
+// cambia nada.
+func (m *Motor) ReemplazarConfig(c Config, conservarClaves bool) error {
+	if err := ValidarConfig(c, conservarClaves); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	err := m.cambiarLocked(func(cur *Config) error {
+		claves := cur.Claves
+		*cur = copiarConfig(c)
+		if conservarClaves {
+			cur.Claves = claves
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if !conservarClaves {
+		m.pausas = map[string]time.Time{} // las pausas eran de claves que ya no están
+	}
+	return nil
+}
+
+// Ajustar cambia ajustes generales y guarda. No permite tocar Claves, Prompts ni la asignación de
+// prompts por chat (para eso están AgregarClave, GuardarPrompt y AsignarPromptChat).
 func (m *Motor) Ajustar(fn func(c *Config)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.cambiarLocked(func(c *Config) error {
-		claves, prompts := c.Claves, c.Prompts
+		claves, prompts, porChat := c.Claves, c.Prompts, c.PromptPorChat
 		fn(c)
-		c.Claves, c.Prompts = claves, prompts
+		c.Claves, c.Prompts, c.PromptPorChat = claves, prompts, porChat
 		return nil
 	})
 }
@@ -284,8 +318,66 @@ func (m *Motor) GuardarPrompt(p Prompt) (Prompt, error) {
 	return p, nil
 }
 
+// AsignarPromptChat hace que ese chat use el prompt promptID en vez del prompt en uso. Con promptID
+// vacío quita la asignación. nombre es el nombre del chat para mostrarlo en el panel; si va vacío se
+// conserva el que ya estaba. Un prompt que no existe es error.
+func (m *Motor) AsignarPromptChat(chatID, promptID, nombre string) error {
+	chatID = strings.TrimSpace(chatID)
+	if chatID == "" {
+		return errors.New("Falta el chat.")
+	}
+	promptID = strings.TrimSpace(promptID)
+	nombre = limiteTexto(strings.TrimSpace(nombre), 80)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.cambiarLocked(func(c *Config) error {
+		if promptID == "" {
+			delete(c.PromptPorChat, chatID)
+			return nil
+		}
+		if indicePrompt(c.Prompts, promptID) < 0 {
+			return errors.New("No encontré ese prompt.")
+		}
+		if c.PromptPorChat == nil {
+			c.PromptPorChat = map[string]PromptChat{}
+		}
+		pc := c.PromptPorChat[chatID]
+		pc.Prompt = promptID
+		if nombre != "" {
+			pc.Nombre = nombre
+		}
+		c.PromptPorChat[chatID] = pc
+		return nil
+	})
+}
+
+// PromptDeChat devuelve el id del prompt asignado a ese chat y true, o "" y false si usa el prompt en uso.
+func (m *Motor) PromptDeChat(chatID string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pc, ok := m.cfg.PromptPorChat[chatID]
+	if !ok || buscarPrompt(m.cfg.Prompts, pc.Prompt) < 0 {
+		return "", false
+	}
+	return pc.Prompt, true
+}
+
+// Prompts devuelve una copia de la lista de prompts.
+func (m *Motor) Prompts() []Prompt {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Prompt(nil), m.cfg.Prompts...)
+}
+
+// PromptActivo devuelve el id del prompt en uso (el general, de los chats sin asignación).
+func (m *Motor) PromptActivo() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.cfg.PromptActivo
+}
+
 // BorrarPrompt quita un prompt. No deja borrar el último, ni el que está en uso
-// (primero hay que activar otro con Ajustar).
+// (primero hay que activar otro con Ajustar). Las asignaciones de chats a ese prompt se quitan al guardar.
 func (m *Motor) BorrarPrompt(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -309,9 +401,12 @@ func (m *Motor) BorrarPrompt(id string) error {
 func (m *Motor) Olvidar(usuarioID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if u, ok := m.usuarios[usuarioID]; ok {
-		u.historia = nil
-		u.gen++ // una consulta en vuelo no debe volver a guardar lo que se olvidó
+	prefijo := prefijoMemoriaNotas(usuarioID)
+	for id, u := range m.usuarios {
+		if id == usuarioID || strings.HasPrefix(id, prefijo) {
+			u.historia = nil
+			u.gen++ // una consulta en vuelo no debe volver a guardar lo que se olvidó
+		}
 	}
 }
 

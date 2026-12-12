@@ -18,6 +18,7 @@ import (
 type bajadorFalso struct {
 	cancion   *descargas.Cancion
 	video     *descargas.Video
+	contenido *descargas.Resultado // lo que devuelve Contenido; si es nil, un Resultado con video
 	errBuscar error
 	errVideo  error
 	// avisos que emite antes de devolver (en orden)
@@ -81,6 +82,18 @@ func (f *bajadorFalso) Enlace(_ context.Context, url string, avance descargas.Av
 		return nil, f.errVideo
 	}
 	return f.video, nil
+}
+
+func (f *bajadorFalso) Contenido(_ context.Context, url string, avance descargas.Avance) (*descargas.Resultado, error) {
+	f.anotar("contenido:" + url)
+	f.avisar(avance)
+	if f.errVideo != nil {
+		return nil, f.errVideo
+	}
+	if f.contenido != nil {
+		return f.contenido, nil
+	}
+	return &descargas.Resultado{Video: f.video}, nil
 }
 
 var cancionPrueba = &descargas.Cancion{
@@ -224,12 +237,12 @@ func TestYoutubeVideoConMiniatura(t *testing.T) {
 	})
 }
 
-func TestInsEnlaceUsaEnlace(t *testing.T) {
+func TestInsUsaContenido(t *testing.T) {
 	g := &grabador{ident: []types.JID{yo}}
 	bj := &bajadorFalso{video: videoPrueba}
 	b := nuevoBotDescargas(g, nil, bj, yo.String())
 	correr(b, evento(yo, "I1", texto("/tiktok https://vt.tiktok.com/abc/"), true))
-	if !reflect.DeepEqual(bj.lista(), []string{"enlace:https://vt.tiktok.com/abc/"}) {
+	if !reflect.DeepEqual(bj.lista(), []string{"contenido:https://vt.tiktok.com/abc/"}) {
 		t.Errorf("llamadas: %q", bj.lista())
 	}
 	verificarEventos(t, g, []string{

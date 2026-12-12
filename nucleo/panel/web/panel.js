@@ -1,6 +1,6 @@
 /* La boticaria · panel de control (1.2.0). Un solo archivo, sin frameworks ni recursos remotos.
  *  1. Utilidades: crear nodos, avisos, diálogos, copiar, segmentos, interruptores
- *  2. API: pedir() central, clave ?clave=, archivos protegidos (blob), descargas
+ *  2. API: pedir() central, clave ?clave=, archivos protegidos (blob), descargas, guardarDelMotor (puente de la app)
  *  3. Estado global, sondeo de /estado y barra de carga
  *  4. Inicio: vincular (código y QR), encender/apagar, desvincular
  *  5. Comandos: pausa, reacciones, prefijos, administradores, básicos
@@ -8,7 +8,7 @@
  *     5c. Comandos propios: biblioteca de imágenes y GIF, comandos, exportar e importar
  *     5d. Mensaje de ayuda (.ayuda): ajustes, banner, textos, tipografías y vista previa en vivo
  *  6. IA: asistente, claves, prompts, memoria y límites, probar
- *  7. Más: ajustes avanzados, actualización, registro, versión, puente Android (window.Botica)
+ *  7. Más: ajustes avanzados, actualización, respaldo completo (exportar, analizar, importar), registro, versión, puente Android (window.Botica)
  *  8. Navegación y arranque
  * Regla: el texto que viene del servidor se pone SIEMPRE con textContent (nunca innerHTML).
  * Sin sintaxis nueva (ni encadenamiento opcional ni coalescencia nula, ni \p{...}) para WebView de Android viejos.
@@ -321,6 +321,33 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
+  // Respuesta de window.alGuardarDelMotor (la app la llama al terminar «Guardar como»)
+  let esperaGuardar = null;   // función que resuelve la promesa de guardarDelMotor
+  window.alGuardarDelMotor = function (ok, mensaje) {
+    const resolver = esperaGuardar;
+    esperaGuardar = null;
+    if (resolver) resolver({ ok: !!ok, mensaje: mensaje || '' });
+  };
+
+  // Guarda un archivo del motor. Resuelve { ok, mensaje }: ok=false y mensaje vacío = cancelado (no es error).
+  // Con la app: «Guardar como» nativo (Botica.guardarDelMotor). En un navegador: descarga normal, y los errores lanzan.
+  // Si se llama de nuevo antes de que termine el anterior, el anterior queda cancelado.
+  function guardarDelMotor(ruta, nombre) {
+    if (window.Botica && typeof window.Botica.guardarDelMotor === 'function') {
+      return new Promise((resolver) => {
+        if (esperaGuardar) esperaGuardar({ ok: false, mensaje: '' });
+        esperaGuardar = resolver;
+        try {
+          window.Botica.guardarDelMotor(ruta, nombre);
+        } catch (e) {
+          esperaGuardar = null;
+          resolver({ ok: false, mensaje: 'No se pudo abrir «Guardar como» desde la app.' });
+        }
+      });
+    }
+    return descargarArchivo(ruta, nombre).then(() => ({ ok: true, mensaje: 'Descarga lista.' }));
+  }
+
   // ============ 3. Estado global, sondeo y barra de carga ============
 
   let estado = null;     // { valor, cuenta, renovaciones, version, fase, progreso, pausado, preparando }
@@ -329,7 +356,7 @@
   let vistaActual = null;
   let generacion = 0;    // para descartar respuestas de pantallas que ya no están
   const ui = { inicio: null, responder: null, qr: null, qrTimer: null, pausa: null, erroresSubida: null };
-  const IA = { datos: null, sub: 'claves', nodoSub: null, nodoClaves: null, nodoPrompts: null };
+  const IA = { datos: null, sub: 'claves', nodoSub: null, nodoClaves: null, nodoPrompts: null, nodoPromptChat: null };
   const SUBS = [['claves', 'Claves'], ['prompts', 'Prompts'], ['memoria', 'Memoria'], ['probar', 'Probar']];
   const BLOBS = [];      // URLs de blob de miniaturas (se liberan al cambiar de pantalla)
   const MINI = {};       // id -> promesa de la URL de blob
@@ -1584,8 +1611,9 @@
 
   async function exportarPropios() {
     try {
-      await descargarArchivo('/propios/exportar', 'boticaria-comandos.zip');
-      aviso('Descarga lista.');
+      const r = await guardarDelMotor('/propios/exportar', 'boticaria-comandos.zip');
+      if (r.ok) aviso(r.mensaje || 'Archivo guardado.');
+      else if (r.mensaje) aviso(r.mensaje, true);
     } catch (e) {
       aviso(e.message, true);
     }
@@ -2214,7 +2242,7 @@
   async function recargarIA() {
     IA.datos = await api('GET', '/ia');
     if (IA.sub === 'claves') pintarClaves();
-    if (IA.sub === 'prompts') pintarPrompts();
+    if (IA.sub === 'prompts') { pintarPrompts(); pintarPromptChat(); }
   }
 
   function cabeceraIA() {
@@ -2543,13 +2571,58 @@
 
   function seccionPrompts() {
     IA.nodoPrompts = el('div', { class: 'lista-prompts' });
+    IA.nodoPromptChat = el('div', { class: 'lista-prompt-chat' });
     pintarPrompts();
+    pintarPromptChat();
+    const cmd = comandoAsistente();
     return el('div', {},
       titulo('Prompts personalizados'),
       el('p', { class: 'ayuda' }, 'El prompt en uso define cómo habla el asistente.'),
       IA.nodoPrompts,
       el('button', { type: 'button', class: 'boton principal', on: { click: () => editarPrompt(null) } }, 'Crear prompt'),
-      el('p', { class: 'ayuda lista-sep' }, 'Comodines: escribí {bot}, {nombre}, {fecha} o {hora} y el bot los reemplaza al responder por el nombre del bot, el nombre del asistente, la fecha y la hora.'));
+      el('p', { class: 'ayuda lista-sep' }, 'Comodines: escribí {bot}, {nombre}, {fecha} o {hora} y el bot los reemplaza al responder por el nombre del bot, el nombre del asistente, la fecha y la hora.'),
+      titulo('Prompt por chat'),
+      el('p', { class: 'ayuda' }, 'En un chat, el dueño o un administrador escribe .' + cmd + ' modo <prompt>, con el nombre o el id del prompt, y ese chat usa ese prompt. Los demás chats siguen con el prompt en uso. Con .' + cmd + ' modo general, el chat vuelve al prompt en uso.'),
+      IA.nodoPromptChat);
+  }
+
+  // Nombre del comando del asistente (su nombre en minúsculas, o mica).
+  function comandoAsistente() {
+    return ((IA.datos && IA.datos.nombre) || 'Mica').trim().toLowerCase();
+  }
+
+  function pintarPromptChat() {
+    const cont = IA.nodoPromptChat;
+    if (!cont) return;
+    const lista = (IA.datos && IA.datos.prompt_por_chat) || [];
+    if (!lista.length) {
+      cont.replaceChildren(el('p', { class: 'vacio' }, 'Ningún chat tiene prompt propio: todos usan el prompt en uso.'));
+      return;
+    }
+    cont.replaceChildren(...lista.map((a) => filaPromptChat(a)));
+  }
+
+  function filaPromptChat(a) {
+    const prompts = (IA.datos && IA.datos.prompts) || [];
+    const nombreChat = a.nombre || a.chat;
+    const cambiar = async (prompt) => {
+      try {
+        IA.datos = await api('PUT', '/ia/prompt-chat', { chat: a.chat, prompt });
+        aviso(prompt ? 'Prompt de ' + nombreChat + ' cambiado.' : nombreChat + ' vuelve al prompt en uso.');
+      } catch (e) {
+        aviso(e.message, true);
+      }
+      pintarPromptChat();
+    };
+    const sel = el('select', { 'aria-label': 'Prompt de ' + nombreChat, on: { change: () => cambiar(sel.value) } },
+      prompts.map((p) => el('option', { value: p.id }, p.nombre)));
+    sel.value = a.prompt;
+    return el('article', { class: 'prompt' },
+      el('div', { class: 'prompt-cab' }, el('h3', {}, nombreChat)),
+      a.nombre ? el('p', { class: 'ayuda' }, a.chat) : null,
+      el('label', { class: 'campo' }, el('span', { class: 'campo-etiqueta' }, 'Prompt'), sel),
+      el('div', { class: 'botones-clave' },
+        el('button', { type: 'button', class: 'boton peligro', on: { click: () => cambiar('') } }, 'Quitar')));
   }
 
   function pintarPrompts() {
@@ -2712,6 +2785,7 @@
         el('p', { class: 'ayuda' }, 'Quién puede usar el bot, permitidos, paquete de stickers, prefijos, administradores y registro.'),
         el('button', { type: 'button', class: 'boton', on: { click: () => mostrar('mas/avanzados') } }, 'Abrir ajustes avanzados')),
       tarjetaActualizacion(linea),
+      tarjetaRespaldo(),
       tarjetaRegistro(),
       el('section', { class: 'tarjeta' },
         el('h2', {}, 'Versión'),
@@ -2729,8 +2803,269 @@
       tarjetaPaquete(),
       tarjetaPrefijos(),
       tarjetaAdministradores(),
+      tarjetaRAG(),
       tarjetaMensajeAyuda(),
       tarjetaRegistro());
+  }
+
+  // ---- 7a. RAG: mis notas (bases por chat, fuentes, notas, búsqueda y prueba) ----
+
+  const RAG = { datos: null, ia: null, base: '', nodo: null };
+  const RAG_TIPOS_ARCHIVO = '.txt,.md,.csv,.pdf,.docx,text/plain,text/markdown,text/csv,application/pdf,' +
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const RAG_BASE_PERSONAL = 'personal';
+  // Modelo de embeddings que se propone al elegir cada proveedor (NVIDIA: el del contrato; el resto, a mano)
+  const RAG_MODELO_POR_DEFECTO = { nvidia: 'nvidia/llama-3.2-nv-embedqa-1b-v2' };
+
+  function tarjetaRAG() {
+    const nodo = el('div', { class: 'rag' }, el('p', { class: 'ayuda' }, 'Cargando Mis notas…'));
+    RAG.nodo = nodo;
+    cargarRAG();
+    return el('section', { class: 'tarjeta' },
+      el('h2', {}, 'RAG: mis notas'),
+      nodo);
+  }
+
+  // Trae ajustes, bases, fuentes, chats y las claves de IA (para elegir embeddings)
+  async function cargarRAG() {
+    const nodo = RAG.nodo;
+    if (!nodo) return;
+    try {
+      const [datos, ia] = await Promise.all([api('GET', '/rag'), api('GET', '/ia')]);
+      RAG.datos = datos;
+      RAG.ia = ia;
+      if (!datos.bases.some((b) => b.id === RAG.base)) RAG.base = datos.bases.length ? datos.bases[0].id : '';
+      pintarRAG();
+    } catch (e) {
+      nodo.replaceChildren(el('p', { class: 'error-form' }, e.message));
+    }
+  }
+
+  // Cuerpo completo de PUT /rag: los ajustes actuales con los cambios encima
+  function ragAjustes(cambios) {
+    const d = RAG.datos;
+    return Object.assign({ activo: d.activo, top_k: d.top_k, clave_embeddings: d.clave_embeddings, modelo_embeddings: d.modelo_embeddings }, cambios);
+  }
+
+  function nombreBaseRAG(id) {
+    const b = RAG.datos.bases.find((x) => x.id === id);
+    return b ? b.nombre : id;
+  }
+
+  function pintarRAG() {
+    const d = RAG.datos;
+    const nodo = RAG.nodo;
+    const interruptorRAG = interruptor(d.activo, 'Mis notas encendido', async (v) => {
+      RAG.datos = await api('PUT', '/rag', ragAjustes({ activo: v }));
+      aviso(v ? 'Mis notas: encendido.' : 'Mis notas: apagado.');
+      pintarRAG();
+    });
+    const nombreAsistente = (RAG.ia && RAG.ia.nombre) || 'mica';
+    nodo.replaceChildren(
+      el('div', { class: 'interruptor-fila' },
+        el('div', { class: 'cuerpo' },
+          el('div', { class: 'nombre' }, 'Mis notas'),
+          el('div', { class: 'desc ayuda' }, d.activo ? 'Encendido' : 'Apagado (por defecto)')),
+        interruptorRAG),
+      el('p', { class: 'ayuda' }, 'Apagado no lee ni indexa nada. Encendido, las notas se usan solo en los chats que tienen una base asignada; en los demás, la IA responde como siempre.'),
+      el('p', { class: 'ayuda' }, 'Para ayudarte con NotebookLM: exportá tus notas o fuentes de NotebookLM (Google Docs, Descargar como .docx o .txt) y subilas acá.'),
+      el('div', { class: 'lista-sep sub-tarjeta' }, el('h3', {}, 'Bases de notas'), pintarBasesRAG()),
+      el('div', { class: 'lista-sep sub-tarjeta' }, el('h3', {}, 'Fuentes de la base'), pintarFuentesRAG()),
+      el('div', { class: 'lista-sep sub-tarjeta' }, el('h3', {}, 'Escribir una nota'), pintarNotaRAG()),
+      el('div', { class: 'lista-sep sub-tarjeta' }, el('h3', {}, 'Chats y su base'),
+        el('p', { class: 'ayuda' }, 'Desde WhatsApp, en el chat: /' + nombreAsistente + ' base <nombre>.'),
+        pintarChatsRAG()),
+      el('div', { class: 'lista-sep sub-tarjeta' }, el('h3', {}, 'Búsqueda y embeddings'), pintarEmbeddingsRAG()),
+      el('div', { class: 'lista-sep sub-tarjeta' }, el('h3', {}, 'Probar una pregunta'), pintarProbarRAG()));
+  }
+
+  // Selector de base + crear, renombrar y borrar
+  function pintarBasesRAG() {
+    const d = RAG.datos;
+    const sel = el('select', { 'aria-label': 'Base de notas', on: { change: () => { RAG.base = sel.value; pintarRAG(); } } },
+      d.bases.map((b) => el('option', { value: b.id }, b.nombre + ' (' + b.fuentes + ')')));
+    sel.value = RAG.base;
+    const nueva = el('input', { type: 'text', maxlength: 60, placeholder: 'Nombre de la base nueva', 'aria-label': 'Nombre de la base nueva' });
+    const crear = el('button', { type: 'button', class: 'boton chico', on: { click: async () => {
+      const nombre = nueva.value.trim();
+      if (!nombre) { aviso('Escribí un nombre para la base.', true); return; }
+      try {
+        const r = await api('POST', '/rag/bases', { nombre });
+        RAG.base = r.id;
+        aviso('Base creada.');
+        await cargarRAG();
+      } catch (e) { aviso(e.message, true); }
+    } } }, 'Crear base');
+    const renombrar = el('input', { type: 'text', maxlength: 60, value: nombreBaseRAG(RAG.base), 'aria-label': 'Nombre de la base' });
+    const esPersonal = RAG.base === RAG_BASE_PERSONAL;
+    const guardarNombre = el('button', { type: 'button', class: 'boton chico', on: { click: async () => {
+      try {
+        RAG.datos = await api('PUT', '/rag/bases/' + encodeURIComponent(RAG.base), { nombre: renombrar.value.trim() });
+        aviso('Nombre guardado.');
+        await cargarRAG();
+      } catch (e) { aviso(e.message, true); }
+    } } }, 'Renombrar');
+    const borrar = el('button', { type: 'button', class: 'boton peligro', disabled: esPersonal, on: { click: async () => {
+      const ok = await confirmar('¿Borrar la base «' + nombreBaseRAG(RAG.base) + '»?',
+        'Se borran sus fuentes y los chats que la usan dejan de tener base. No se puede deshacer.', 'Borrar base', true);
+      if (!ok) return;
+      try {
+        await api('DELETE', '/rag/bases/' + encodeURIComponent(RAG.base));
+        RAG.base = RAG_BASE_PERSONAL;
+        aviso('Base borrada.');
+        await cargarRAG();
+      } catch (e) { aviso(e.message, true); }
+    } } }, 'Borrar base');
+    return el('div', {},
+      campo('Base', sel, esPersonal ? 'La base personal no se puede borrar.' : null),
+      el('div', { class: 'botones-clave' }, campo('Renombrar', renombrar), guardarNombre),
+      el('div', { class: 'botones-clave' }, campo('Base nueva', nueva), crear),
+      el('div', { class: 'botones-clave' }, borrar));
+  }
+
+  // Fuentes de la base elegida, con su subida de archivos
+  function pintarFuentesRAG() {
+    const fuentes = RAG.datos.fuentes.filter((f) => f.base === RAG.base);
+    const lista = fuentes.length
+      ? fuentes.map((f) => el('article', { class: 'prompt' },
+          el('div', { class: 'prompt-cab' }, el('h3', {}, f.nombre), el('span', { class: 'etiqueta-uso' }, f.tipo.toUpperCase())),
+          el('p', { class: 'ayuda' }, f.fragmentos + (f.fragmentos === 1 ? ' fragmento' : ' fragmentos') + ' · ' + fechaLegible(f.creado)),
+          el('div', { class: 'botones-clave' },
+            el('button', { type: 'button', class: 'boton peligro', on: { click: () => borrarFuenteRAG(f) } }, 'Borrar'))))
+      : [el('p', { class: 'vacio' }, 'Esta base todavía no tiene fuentes.')];
+    const archivos = el('input', { type: 'file', multiple: true, accept: RAG_TIPOS_ARCHIVO, 'aria-label': 'Archivos para subir' });
+    const subir = el('button', { type: 'button', class: 'boton principal', on: { click: async () => {
+      const lista = archivos.files ? Array.from(archivos.files) : [];
+      if (!lista.length) { aviso('Elegí uno o más archivos.', true); return; }
+      const fd = new FormData();
+      fd.append('base', RAG.base);
+      for (const f of lista) fd.append('archivo', f, f.name);
+      try {
+        const r = await apiForm('/rag/fuentes', fd);
+        const errores = (r.errores || []).map((x) => x.archivo + ': ' + x.error);
+        aviso(errores.length ? 'Algunos archivos no entraron. ' + errores.join(' ') : 'Archivos subidos.', errores.length > 0);
+        await cargarRAG();
+      } catch (e) { aviso(e.message, true); }
+    } } }, 'Subir archivos');
+    return el('div', {},
+      el('div', { class: 'rag-lista' }, lista),
+      el('p', { class: 'ayuda' }, 'TXT, MD, CSV, PDF o DOCX, de hasta 10 MB cada uno.'),
+      campo('Archivos', archivos),
+      subir);
+  }
+
+  async function borrarFuenteRAG(f) {
+    const ok = await confirmar('¿Borrar «' + f.nombre + '»?', 'Se quita de la base y no vuelve a responder con ese contenido.', 'Borrar', true);
+    if (!ok) return;
+    try {
+      await api('DELETE', '/rag/fuentes/' + encodeURIComponent(f.id));
+      aviso('Fuente borrada.');
+      await cargarRAG();
+    } catch (e) { aviso(e.message, true); }
+  }
+
+  function pintarNotaRAG() {
+    const texto = el('textarea', { rows: 3, maxlength: 4000, 'aria-label': 'Texto de la nota' });
+    const guardar = el('button', { type: 'button', class: 'boton principal', on: { click: async () => {
+      const t = texto.value.trim();
+      if (!t) { aviso('Escribí la nota primero.', true); return; }
+      try {
+        await api('POST', '/rag/nota', { texto: t, base: RAG.base });
+        aviso('Nota guardada en ' + nombreBaseRAG(RAG.base) + '.');
+        await cargarRAG();
+      } catch (e) { aviso(e.message, true); }
+    } } }, 'Guardar nota');
+    return el('div', {}, campo('Nota', texto), guardar);
+  }
+
+  // Chats con base asignada (como «Prompt por chat»)
+  function pintarChatsRAG() {
+    const d = RAG.datos;
+    if (!d.chats.length) return el('p', { class: 'vacio' }, 'Ningún chat tiene base asignada todavía.');
+    return el('div', { class: 'rag-lista' }, d.chats.map((c) => {
+      const nombre = c.nombre || c.chat;
+      const sel = el('select', { 'aria-label': 'Base de ' + nombre, on: { change: async () => {
+        try {
+          RAG.datos = await api('PUT', '/rag/chat', { chat: c.chat, base: sel.value, nombre: c.nombre || '' });
+          aviso(sel.value ? nombre + ' usa ahora otra base.' : nombre + ' ya no usa base de notas.');
+        } catch (e) { aviso(e.message, true); }
+        pintarRAG();
+      } } },
+        el('option', { value: '' }, 'Sin base'),
+        d.bases.map((b) => el('option', { value: b.id }, b.nombre)));
+      sel.value = c.base;
+      return el('article', { class: 'prompt' },
+        el('div', { class: 'prompt-cab' }, el('h3', {}, nombre)),
+        c.nombre ? el('p', { class: 'ayuda' }, c.chat) : null,
+        el('label', { class: 'campo' }, el('span', { class: 'campo-etiqueta' }, 'Base'), sel));
+    }));
+  }
+
+  // Embeddings opcionales (solo NVIDIA, OpenRouter o compatible) y cuántos fragmentos se usan
+  function pintarEmbeddingsRAG() {
+    const d = RAG.datos;
+    const claves = ((RAG.ia && RAG.ia.claves) || []).filter((c) => ['nvidia', 'openrouter', 'compatible'].indexOf(c.proveedor) >= 0);
+    const sel = el('select', { 'aria-label': 'Clave para embeddings', on: { change: () => {
+      const previo = modelo.value.trim();
+      const viejo = Object.values(RAG_MODELO_POR_DEFECTO).indexOf(previo) >= 0 || previo === '';
+      const cl = claves.find((c) => c.id === sel.value);
+      if (cl && viejo) modelo.value = RAG_MODELO_POR_DEFECTO[cl.proveedor] || '';
+    } } },
+      el('option', { value: '' }, 'Sin embeddings (búsqueda por palabras)'),
+      claves.map((c) => el('option', { value: c.id }, (c.etiqueta || c.proveedor) + ' (' + c.proveedor + ')')));
+    sel.value = d.clave_embeddings || '';
+    const modelo = el('input', { type: 'text', value: d.modelo_embeddings || '', maxlength: 120, 'aria-label': 'Modelo de embeddings' });
+    if (!modelo.value) {
+      const cl = claves.find((c) => c.id === sel.value);
+      if (cl) modelo.value = RAG_MODELO_POR_DEFECTO[cl.proveedor] || '';
+    }
+    const topK = el('input', { type: 'number', min: 1, max: 10, value: d.top_k, 'aria-label': 'Fragmentos por respuesta' });
+    const guardar = el('button', { type: 'button', class: 'boton', on: { click: async () => {
+      try {
+        RAG.datos = await api('PUT', '/rag', ragAjustes({
+          top_k: parseInt(topK.value, 10) || 0,
+          clave_embeddings: sel.value,
+          modelo_embeddings: modelo.value.trim(),
+        }));
+        aviso('Ajustes de búsqueda guardados.');
+        pintarRAG();
+      } catch (e) { aviso(e.message, true); }
+    } } }, 'Guardar búsqueda');
+    return el('div', {},
+      el('p', { class: 'ayuda' }, 'Con una clave de NVIDIA, OpenRouter o compatible, la búsqueda también entiende sinónimos. Groq y xAI no tienen embeddings.'),
+      campo('Clave de embeddings', sel),
+      campo('Modelo', modelo, 'Por defecto, el de NVIDIA. Para OpenRouter o compatible, escribí el modelo que ofrezca tu proveedor.'),
+      campo('Fragmentos por respuesta', topK),
+      guardar);
+  }
+
+  // Probar una pregunta: busca y llama a la IA, sin mandar nada por WhatsApp
+  function pintarProbarRAG() {
+    const pregunta = el('input', { type: 'text', maxlength: 400, placeholder: 'Escribí una pregunta', 'aria-label': 'Pregunta de prueba' });
+    const salida = el('div', { role: 'status' });
+    const probar = el('button', { type: 'button', class: 'boton principal', on: { click: async () => {
+      const p = pregunta.value.trim();
+      if (!p) { aviso('Escribí una pregunta.', true); return; }
+      probar.disabled = true;
+      salida.replaceChildren(el('p', { class: 'ayuda' }, 'Buscando en ' + nombreBaseRAG(RAG.base) + '…'));
+      try {
+        const r = await api('POST', '/rag/probar', { pregunta: p, base: RAG.base });
+        const hallazgos = r.hallazgos || [];
+        salida.replaceChildren(
+          r.error_ia
+            ? el('p', { class: 'error-form' }, 'Sin respuesta de la IA: ' + r.error_ia)
+            : el('p', {}, r.respuesta),
+          el('h4', {}, hallazgos.length ? 'Fragmentos encontrados' : 'No encontré nada relevante en esta base.'),
+          el('div', { class: 'rag-lista' }, hallazgos.map((h) => el('div', { class: 'rag-hallazgo' },
+            el('div', { class: 'fuente' }, h.fuente),
+            el('div', {}, h.texto)))));
+      } catch (e) {
+        salida.replaceChildren(el('p', { class: 'error-form' }, e.message));
+      } finally {
+        probar.disabled = false;
+      }
+    } } }, 'Probar');
+    return el('div', {}, campo('Pregunta', pregunta), probar, salida);
   }
 
   function tarjetaMensajeAyuda() {
@@ -2790,6 +3125,187 @@
       linea,
       boton,
       resultado);
+  }
+
+  // ---- 7b. Respaldo completo: toda la configuración en un .zip (exportar, revisar, importar) ----
+
+  const RESPALDO_AVISO_CLAVES = 'El archivo va a tener tus claves: no lo compartas.';
+
+  function fechaLegible(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  // Texto de estado de la tarjeta: error en rojo, lo normal en gris
+  function pintarEstadoRespaldo(p, texto, esError) {
+    p.textContent = texto || '';
+    p.className = esError ? 'error-form' : 'ayuda';
+  }
+
+  function tarjetaRespaldo() {
+    const botones = [];
+    const ocupar = (on) => { for (const b of botones) b.disabled = on; };
+
+    // Exportar
+    const claves = el('input', { type: 'checkbox' });
+    const avisoClaves = el('p', { class: 'campo-aviso', role: 'status', hidden: true }, RESPALDO_AVISO_CLAVES);
+    claves.addEventListener('change', () => { avisoClaves.hidden = !claves.checked; });
+    const economia = el('input', { type: 'checkbox' });
+    const notas = el('input', { type: 'checkbox', checked: true });
+    const resExportar = el('p', { class: 'ayuda', role: 'status' });
+    const exportar = el('button', { type: 'button', class: 'boton principal' }, 'Exportar respaldo');
+    botones.push(exportar);
+    exportar.addEventListener('click', async () => {
+      ocupar(true);
+      pintarEstadoRespaldo(resExportar, 'Guardando el respaldo…', false);
+      const ruta = '/respaldo/exportar?claves=' + (claves.checked ? '1' : '0') + '&economia=' + (economia.checked ? '1' : '0') + '&rag=' + (notas.checked ? '1' : '0');
+      try {
+        const r = await guardarDelMotor(ruta, 'boticaria-respaldo.zip');
+        if (r.ok) pintarEstadoRespaldo(resExportar, r.mensaje || 'Respaldo guardado.', false);
+        else if (r.mensaje) { pintarEstadoRespaldo(resExportar, r.mensaje, true); aviso(r.mensaje, true); }
+        else pintarEstadoRespaldo(resExportar, '', false);   // cancelado
+      } catch (e) {
+        pintarEstadoRespaldo(resExportar, e.message, true);
+      } finally {
+        ocupar(false);
+      }
+    });
+
+    // Importar
+    const archivo = el('input', { type: 'file', accept: '.zip,application/zip', 'aria-label': 'Respaldo .zip para importar' });
+    const revisar = el('button', { type: 'button', class: 'boton' }, 'Revisar respaldo');
+    botones.push(revisar);
+    const resImportar = el('p', { class: 'ayuda', role: 'status' });
+    const zona = el('div', {});
+    let analisis = null;   // { archivo: File, datos: respuesta de /respaldo/analizar }
+    let botonImportar = null;   // el «Importar y reemplazar» del último análisis (se saca de botones al rehacerlo)
+
+    // Casillas de las partes del respaldo (todas marcadas) y el botón de importar
+    function pintarAnalisis(datos) {
+      const casillas = (Array.isArray(datos.partes) ? datos.partes : []).map((p) => {
+        const input = el('input', { type: 'checkbox', checked: true });
+        return {
+          id: p.id,
+          nombre: p.nombre || p.id,
+          input,
+          nodo: el('label', { class: 'casilla-fila' }, input,
+            el('span', { class: 'cuerpo' },
+              el('span', { class: 'nombre' }, p.nombre || p.id),
+              p.detalle ? el('span', { class: 'desc' }, p.detalle) : null)),
+        };
+      });
+      // Cada revisión pinta un botón nuevo: el anterior ya no está en pantalla, se saca de la lista
+      if (botonImportar) {
+        const i = botones.indexOf(botonImportar);
+        if (i >= 0) botones.splice(i, 1);
+      }
+      const importar = el('button', { type: 'button', class: 'boton peligro' }, 'Importar y reemplazar');
+      botonImportar = importar;
+      botones.push(importar);
+      importar.addEventListener('click', () => importarRespaldo(casillas));
+      const fecha = fechaLegible(datos.creado);
+      let textoCreado = 'Respaldo creado' + (fecha ? ' el ' + fecha : '');
+      if (!textoCreado.endsWith('.')) textoCreado += '.';   // «p. m.» ya termina en punto
+      return el('div', { class: 'lista-sep' },
+        el('p', { class: 'ayuda' }, textoCreado),
+        datos.ia_con_claves ? el('p', { class: 'campo-aviso' }, RESPALDO_AVISO_CLAVES) : null,
+        el('p', { class: 'ayuda' }, 'Partes del respaldo (se importan las marcadas):'),
+        casillas.map((c) => c.nodo),
+        importar);
+    }
+
+    async function importarRespaldo(casillas) {
+      const elegidas = casillas.filter((c) => c.input.checked);
+      if (!elegidas.length) { aviso('Marcá al menos una parte.', true); return; }
+      const ok = await confirmar('¿Importar el respaldo?',
+        'Esto reemplaza la configuración actual de las partes marcadas. ¿Seguir?', 'Importar y reemplazar', true);
+      if (!ok) return;
+      const fd = new FormData();
+      fd.append('archivo', analisis.archivo, analisis.archivo.name);
+      fd.append('partes', elegidas.map((c) => c.id).join(','));
+      ocupar(true);
+      pintarEstadoRespaldo(resImportar, 'Importando…', false);
+      try {
+        const r = await apiForm('/respaldo/importar', fd);
+        const aplicadas = (r && Array.isArray(r.aplicadas)) ? r.aplicadas : [];
+        const nombres = elegidas.filter((c) => aplicadas.indexOf(c.id) >= 0).map((c) => c.nombre);
+        analisis = null;
+        zona.replaceChildren();
+        pintarEstadoRespaldo(resImportar, nombres.length
+          ? 'Listo: se importó ' + nombres.join(', ') + '.'
+          : 'Listo: no se aplicó ninguna parte.', false);
+        await recargarTrasRespaldo(aplicadas);
+      } catch (e) {
+        pintarEstadoRespaldo(resImportar, e.message, true);
+      } finally {
+        ocupar(false);
+      }
+    }
+
+    revisar.addEventListener('click', async () => {
+      const f = archivo.files && archivo.files[0];
+      if (!f) { aviso('Elegí primero el archivo .zip del respaldo.', true); return; }
+      const fd = new FormData();
+      fd.append('archivo', f, f.name);
+      ocupar(true);
+      analisis = null;
+      zona.replaceChildren();
+      pintarEstadoRespaldo(resImportar, 'Revisando el respaldo…', false);
+      try {
+        const datos = await apiForm('/respaldo/analizar', fd);
+        analisis = { archivo: f, datos };
+        pintarEstadoRespaldo(resImportar, '', false);
+        zona.replaceChildren(pintarAnalisis(datos));
+      } catch (e) {
+        pintarEstadoRespaldo(resImportar, e.message, true);
+      } finally {
+        ocupar(false);
+      }
+    });
+
+    return el('section', { class: 'tarjeta' },
+      el('h2', {}, 'Respaldo completo'),
+      el('p', { class: 'ayuda' }, 'Guarda toda la configuración en un .zip para respaldo o para pasar el bot a otro celular. La sesión de WhatsApp no se guarda: en el otro celular hay que vincular de nuevo.'),
+      el('label', { class: 'casilla-fila' }, claves,
+        el('span', { class: 'cuerpo' },
+          el('span', { class: 'nombre' }, 'Incluir claves de IA'),
+          el('span', { class: 'desc' }, 'Por defecto no van.'))),
+      avisoClaves,
+      el('label', { class: 'casilla-fila' }, economia,
+        el('span', { class: 'cuerpo' },
+          el('span', { class: 'nombre' }, 'Incluir saldos de los juegos'),
+          el('span', { class: 'desc' }, 'Los saldos de las personas de los grupos. Por defecto no van.'))),
+      el('label', { class: 'casilla-fila' }, notas,
+        el('span', { class: 'cuerpo' },
+          el('span', { class: 'nombre' }, 'Incluir mis notas'),
+          el('span', { class: 'desc' }, 'Todas las bases de «Mis notas», con sus fuentes y textos.'))),
+      exportar,
+      resExportar,
+      el('div', { class: 'lista-sep sub-tarjeta' },
+        el('h3', {}, 'Importar un respaldo'),
+        el('p', { class: 'ayuda' }, 'Elegí un respaldo .zip, revisá sus partes y después importalo. Solo se reemplazan las partes marcadas.'),
+        campo('Archivo .zip', archivo),
+        revisar,
+        resImportar,
+        zona));
+  }
+
+  // Vuelve a leer en memoria lo que cambió el respaldo (las pantallas leen de nuevo al abrirse)
+  async function recargarTrasRespaldo(aplicadas) {
+    const cambio = (parte) => aplicadas.indexOf(parte) >= 0;
+    try {
+      if (cambio('bot')) {
+        ajustes = await api('GET', '/ajustes');
+        await refrescarEstado();
+      }
+      if (cambio('ia')) IA.datos = await api('GET', '/ia');
+      if (cambio('propios')) propios = await api('GET', '/propios');
+      if (cambio('rag')) await cargarRAG();
+    } catch (e) {
+      aviso(e.message, true);
+    }
   }
 
   async function cargarVersion(cont, linea) {

@@ -8,9 +8,11 @@ import (
 	"net/url"
 	"strings"
 
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
 	"laboticaria/nucleo/descargas"
+	"laboticaria/nucleo/wa"
 )
 
 // Descargas es lo que el bot necesita del paquete descargas (yt-dlp + ffmpeg).
@@ -18,7 +20,10 @@ import (
 type Descargas interface {
 	Buscar(ctx context.Context, consulta string, avance descargas.Avance) (*descargas.Cancion, error)
 	VideoYoutube(ctx context.Context, consulta string, avance descargas.Avance) (*descargas.Video, error)
+	// Enlace baja solo video (lo usa /circular con enlace).
 	Enlace(ctx context.Context, url string, avance descargas.Avance) (*descargas.Video, error)
+	// Contenido baja video o fotos de un enlace (lo usa /ins).
+	Contenido(ctx context.Context, url string, avance descargas.Avance) (*descargas.Resultado, error)
 }
 
 // Textos de progreso (los de la versión de boticaria) y de ayuda (los del JS, con prefijo /).
@@ -103,19 +108,115 @@ func (b *Bot) comandoDescarga(e *events.Message, cmd, resto string, rx *reaccion
 			return b.enviarVideo(ctx, e, p, v)
 		})
 	case "enlace":
-		if resto == "" {
+		forzar, enlace := separarSticker(resto)
+		if enlace == "" {
 			b.responder(e, textoFaltaEnlace)
 			return "uso", ""
 		}
-		return b.pedido(e, cmd, resto, textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
-			v, err := b.descargas().Enlace(ctx, resto, p.avance)
+		return b.pedido(e, cmd, enlace, textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
+			r, err := b.descargas().Contenido(ctx, enlace, p.avance)
 			if err != nil {
 				return err
 			}
-			return b.enviarVideo(ctx, e, p, v)
+			return b.enviarContenido(ctx, e, p, r, forzar)
 		})
 	}
 	return "", ""
+}
+
+// separarSticker quita el modificador "s" o "sticker" que puede ir antes del enlace de /ins
+// ("/ins s https://..."): las fotos se mandan como sticker. Devuelve si estaba y lo que queda (el enlace).
+func separarSticker(resto string) (bool, string) {
+	resto = strings.TrimSpace(resto)
+	campos := strings.Fields(resto)
+	if len(campos) == 0 {
+		return false, ""
+	}
+	if p := strings.ToLower(campos[0]); p == "s" || p == "sticker" {
+		return true, strings.TrimSpace(strings.TrimPrefix(resto, campos[0]))
+	}
+	return false, resto
+}
+
+// enviarContenido manda lo que bajó /ins: el video como siempre, o las fotos en orden. El pie (título) va
+// solo en la primera foto. Si quedaron fotos fuera del tope, avisa cuántas se mandaron.
+func (b *Bot) enviarContenido(ctx context.Context, e *events.Message, p *progreso, r *descargas.Resultado, forzarSticker bool) error {
+	if r.Video != nil {
+		return b.enviarVideo(ctx, e, p, r.Video)
+	}
+	if len(r.Fotos) == 0 {
+		return errors.New("descargas no devolvió ni video ni fotos")
+	}
+	p.actualizar(textoEnviando)
+	chat, cita := e.Info.Chat, citaDe(e)
+	for i, f := range r.Fotos {
+		pie := ""
+		if i == 0 && r.Titulo != "" {
+			pie = "*" + r.Titulo + "*"
+		}
+		if err := b.enviarFoto(ctx, chat, cita, f, forzarSticker, pie); err != nil {
+			return err
+		}
+	}
+	if r.Omitidas > 0 {
+		aviso := fmt.Sprintf("Mandé %d de %d fotos.", len(r.Fotos), len(r.Fotos)+r.Omitidas)
+		if _, err := b.envio.EnviarTexto(ctx, chat, aviso, cita); err != nil {
+			log.Printf("[bot] /ins: no pude mandar el aviso de fotos: %v", err)
+		}
+	}
+	return nil
+}
+
+// enviarFoto manda una foto como sticker si corresponde (ComoSticker o forzado) y, si la conversión falla
+// o no hay conversor, como imagen. Un sticker no lleva pie: en ese caso el pie va como texto aparte.
+func (b *Bot) enviarFoto(ctx context.Context, chat types.JID, cita *wa.Cita, f descargas.Foto, forzarSticker bool, pie string) error {
+	if forzarSticker || f.ComoSticker {
+		if webp, ok := b.fotoAWebp(ctx, f); ok {
+			if err := b.enviar(ctx, func(ctx context.Context) error {
+				return b.envio.EnviarSticker(ctx, chat, webp, f.Animada, cita)
+			}); err != nil {
+				return err
+			}
+			if pie != "" {
+				if _, err := b.envio.EnviarTexto(ctx, chat, pie, cita); err != nil {
+					log.Printf("[bot] /ins: no pude mandar el pie del sticker: %v", err)
+				}
+			}
+			return nil
+		}
+	}
+	return b.enviar(ctx, func(ctx context.Context) error {
+		return b.envio.EnviarImagen(ctx, chat, f.Datos, f.Mimetype, pie, cita)
+	})
+}
+
+// fotoAWebp convierte la foto en sticker (animado si es Animada). Devuelve ok = false si no hay conversor
+// o la conversión falla: entonces la foto se manda como imagen.
+func (b *Bot) fotoAWebp(ctx context.Context, f descargas.Foto) ([]byte, bool) {
+	conv := b.conversorActual()
+	if conv == nil {
+		return nil, false
+	}
+	ctx, cancelar := context.WithTimeout(ctx, tiempoConversion)
+	defer cancelar()
+	tipo := "imagen"
+	if f.Animada {
+		tipo = "video"
+	}
+	liberar := b.cola(tipo)
+	var webp []byte
+	var err error
+	if f.Animada {
+		webp, err = conv.StickerAnimado(ctx, f.Datos, segundosAnimado)
+	} else {
+		webp, err = conv.StickerDeImagen(ctx, f.Datos)
+	}
+	liberar()
+	if err != nil {
+		log.Printf("[bot] /ins: foto sin sticker, va como imagen: %v", err)
+		return nil, false
+	}
+	return webp, true
 }
 
 // pedido aplica los límites y el anti-duplicado, muestra el progreso y ejecuta el trabajo.

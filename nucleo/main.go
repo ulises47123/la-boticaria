@@ -30,12 +30,13 @@ import (
 	"laboticaria/nucleo/juegos"
 	"laboticaria/nucleo/medios"
 	"laboticaria/nucleo/propios"
+	"laboticaria/nucleo/rag"
 	"laboticaria/nucleo/red"
 	"laboticaria/nucleo/wa"
 )
 
 // versionApp es la versión del núcleo. compilar.ps1 la fija con -ldflags "-X main.versionApp=...".
-var versionApp = "1.2.0"
+var versionApp = "1.3.0"
 
 // nombreApagado es el marcador (dentro de la carpeta de datos) de "apagado por el usuario".
 const nombreApagado = "apagado"
@@ -218,6 +219,20 @@ func main() {
 		log.Fatalf("no se pudo iniciar la IA: %v", err)
 	}
 
+	// "Mis notas" (RAG): bases de notas en la carpeta rag. Si no se abre, las notas quedan apagadas y
+	// la API responde 503; el resto de la app sigue igual.
+	baseRAG, err := rag.Abrir(filepath.Join(carpeta, "rag"), motorIA)
+	if err != nil {
+		log.Printf("mis notas: %v", err)
+		baseRAG = nil
+	}
+	var notasBot bot.Notas
+	var notasAPI api.Notas
+	if baseRAG != nil {
+		notasBot = puenteBot{baseRAG}
+		notasAPI = puenteAPI{baseRAG}
+	}
+
 	// Comandos propios y juegos. El GIF de los comandos propios usa el ffmpeg del bot, que se
 	// pasa por miBot (asignado enseguida; la conversión solo ocurre al subir un GIF).
 	var miBot *bot.Bot
@@ -251,6 +266,7 @@ func main() {
 		Config:     config,
 		RutaConfig: rutaConfig,
 		IA:         motorIA,
+		Notas:      notasBot,
 		Juegos:     motorJuegos,
 		Propios:    almacenPropios,
 		Ayuda:      almacenAyuda,
@@ -286,9 +302,11 @@ func main() {
 	servidor := &http.Server{
 		Handler: api.NuevoServidor(cliente, miBot, api.Opciones{
 			IA:             motorIA,
+			Notas:          notasAPI,
 			Propios:        almacenPropios,
 			Juegos:         motorJuegos,
 			Ayuda:          almacenAyuda,
+			Carpeta:        carpeta,
 			Clave:          *clave,
 			VersionApp:     *versionFlag,
 			VersionNucleo:  versionApp,

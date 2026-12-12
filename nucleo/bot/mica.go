@@ -11,13 +11,21 @@ import (
 
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+
+	"laboticaria/nucleo/ia"
 )
 
 // Asistente es lo que el bot necesita del motor de IA (paquete ia). *ia.Motor lo implementa.
 type Asistente interface {
-	Responder(ctx context.Context, usuarioID, nombreUsuario, texto string) (string, error)
+	Responder(ctx context.Context, chatID, usuarioID, nombreUsuario, texto string) (string, error)
+	// ResponderPersonal contesta con las notas del chat (solo en chats con base de notas).
+	ResponderPersonal(ctx context.Context, chatID, usuarioID, nombreUsuario, texto string, notas []ia.Nota) (string, error)
 	Activo() bool
 	Nombre() string
+	Prompts() []ia.Prompt
+	PromptActivo() string
+	PromptDeChat(chatID string) (string, bool)
+	AsignarPromptChat(chatID, promptID, nombre string) error
 }
 
 // Textos y límites de /mica (los de mica.js).
@@ -28,7 +36,133 @@ const (
 	textoMicaVacia = "Escribí algo después de /mica, por ejemplo: /mica Hola, ¿cómo estás?"
 	textoMicaLarga = "Tu pregunta es muy larga: como máximo son 400 caracteres."
 	textoMicaFalla = "*No pude responder ahora.*"
+	// Textos de /mica modo.
+	textoModoSinPermiso = "Solo los administradores pueden cambiar el modo."
+	textoModoNoEncontro = "No encontré ese prompt. Escribí solo /%s modo para ver la lista."
+	textoModoAsignado   = "Listo: en este chat %s usa el prompt *%s*."
+	textoModoGeneral    = "Listo: en este chat %s vuelve al prompt general."
 )
+
+// reModo reconoce "modo" como primera palabra después de /mica (o del nombre del asistente).
+var reModo = regexp.MustCompile(`(?i)^modo(?:\s+([\s\S]*))?$`)
+
+// interpretarModo devuelve lo que sigue a "modo" si la pregunta es un comando de modo.
+func interpretarModo(pregunta string) (string, bool) {
+	r := reModo.FindStringSubmatch(strings.TrimSpace(pregunta))
+	if r == nil {
+		return "", false
+	}
+	return strings.TrimSpace(r[1]), true
+}
+
+// claveChat es el JID del chat sin dispositivo: la clave de la asignación de prompt por chat.
+func claveChat(e *events.Message) string {
+	return e.Info.Chat.ToNonAD().String()
+}
+
+// nombreDeChat es el nombre que se guarda con la asignación: el del grupo, o el PushName en un chat
+// privado de otra persona (en un chat privado escrito desde la cuenta, el PushName es el propio).
+func (b *Bot) nombreDeChat(e *events.Message) string {
+	if e.Info.IsGroup {
+		return b.nombreGrupo(e.Info.Chat)
+	}
+	if e.Info.IsFromMe {
+		return ""
+	}
+	return e.Info.PushName
+}
+
+// normalizarBusqueda pasa a minúsculas, saca las tildes y compacta los espacios, para buscar prompts.
+func normalizarBusqueda(s string) string {
+	r := strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u", "ñ", "n")
+	return strings.Join(strings.Fields(r.Replace(strings.ToLower(s))), " ")
+}
+
+// buscarPromptPorTexto busca un prompt por id (exacto) o por nombre, sin importar mayúsculas ni tildes.
+func buscarPromptPorTexto(prompts []ia.Prompt, texto string) (ia.Prompt, bool) {
+	for _, p := range prompts {
+		if p.ID == texto {
+			return p, true
+		}
+	}
+	buscado := normalizarBusqueda(texto)
+	for _, p := range prompts {
+		if normalizarBusqueda(p.Nombre) == buscado {
+			return p, true
+		}
+	}
+	return ia.Prompt{}, false
+}
+
+// nombreDePrompt devuelve el nombre del prompt con ese id (o el id si no se encuentra).
+func nombreDePrompt(prompts []ia.Prompt, id string) string {
+	for _, p := range prompts {
+		if p.ID == id {
+			return p.Nombre
+		}
+	}
+	return id
+}
+
+// textoModoActual dice qué prompt usa el chat y lista los disponibles.
+func (b *Bot) textoModoActual(chat string) string {
+	prompts := b.ia.Prompts()
+	var sb strings.Builder
+	if id, ok := b.ia.PromptDeChat(chat); ok {
+		fmt.Fprintf(&sb, "Modo de este chat: *%s*.", nombreDePrompt(prompts, id))
+	} else {
+		fmt.Fprintf(&sb, "Modo de este chat: general (*%s*).", nombreDePrompt(prompts, b.ia.PromptActivo()))
+	}
+	sb.WriteString("\nPrompts disponibles:")
+	for _, p := range prompts {
+		fmt.Fprintf(&sb, "\n- %s (%s)", p.Nombre, p.ID)
+	}
+	fmt.Fprintf(&sb, "\nPara cambiarlo: /%s modo <nombre o id>. Para volver al general: /%s modo general.", b.nombreComando(), b.nombreComando())
+	return sb.String()
+}
+
+// nombreComando es el nombre del asistente en minúsculas (el que sirve de comando), o "mica".
+func (b *Bot) nombreComando() string {
+	if n := strings.ToLower(strings.TrimSpace(b.ia.Nombre())); n != "" {
+		return n
+	}
+	return comandoMica
+}
+
+// comandoMicaModo implementa "/mica modo" (sin argumento: muestra el modo del chat) y
+// "/mica modo <prompt>" (lo asigna a este chat; "normal" o "general" lo quita). Solo el dueño de la
+// cuenta y los administradores pueden cambiarlo. Devuelve el resultado para el registro.
+func (b *Bot) comandoMicaModo(e *events.Message, arg string) string {
+	chat := claveChat(e)
+	if arg == "" {
+		b.responder(e, b.textoModoActual(chat))
+		return "ok"
+	}
+	if !b.puedeAdministrar(e) {
+		b.responder(e, textoModoSinPermiso)
+		return "uso"
+	}
+	if q := normalizarBusqueda(arg); q == "normal" || q == "general" {
+		if err := b.ia.AsignarPromptChat(chat, "", ""); err != nil {
+			log.Printf("[bot] mica modo: %v", err)
+			return "error"
+		}
+		b.responder(e, fmt.Sprintf(textoModoGeneral, b.ia.Nombre()))
+		return "ok"
+	}
+	p, ok := buscarPromptPorTexto(b.ia.Prompts(), arg)
+	if !ok {
+		b.responder(e, fmt.Sprintf(textoModoNoEncontro, b.nombreComando()))
+		return "uso"
+	}
+	if err := b.ia.AsignarPromptChat(chat, p.ID, b.nombreDeChat(e)); err != nil {
+		log.Printf("[bot] mica modo: %v", err)
+		b.responder(e, textoMicaFalla)
+		return "error"
+	}
+	b.responder(e, fmt.Sprintf(textoModoAsignado, b.ia.Nombre(), p.Nombre))
+	return "ok"
+}
 
 // micaPatron arma la expresión de /mica: el prefijo, "mica" o el nombre del asistente (en minúsculas),
 // y después espacio o fin. Mismo criterio que patronDe de comandos.js (^[prefijos](?:nombres)(?=\s|$)).
@@ -70,6 +204,12 @@ func numeroDe(e *events.Message) string {
 // comandoMica responde a /mica <pregunta> citando el mensaje. El nombre que va al motor es el
 // PushName de WhatsApp; el ID es el número. No envía presencia ni marca nada como leído.
 func (b *Bot) comandoMica(e *events.Message, pregunta string) string {
+	if arg, esModo := interpretarModo(pregunta); esModo {
+		return b.comandoMicaModo(e, arg)
+	}
+	if arg, esBase := interpretarBase(pregunta); esBase {
+		return b.comandoMicaBase(e, arg)
+	}
 	if pregunta == "" {
 		b.responder(e, textoMicaVacia)
 		return "uso"
@@ -80,7 +220,20 @@ func (b *Bot) comandoMica(e *events.Message, pregunta string) string {
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), tiempoIA)
 	defer cancelar()
-	respuesta, err := b.ia.Responder(ctx, numeroDe(e), e.Info.PushName, pregunta)
+	var respuesta string
+	var err error
+	if base, conNotas := b.baseDelChat(e); conNotas {
+		// Chat con base de notas: la IA recibe lo que encontramos ahí (o que no hay nada relevante).
+		var notas []ia.Nota
+		if notas, err = b.notasParaIA(ctx, base, pregunta); err != nil {
+			log.Printf("[bot] mica notas: %v", err)
+			b.responder(e, textoBaseBusqFalla)
+			return "error"
+		}
+		respuesta, err = b.ia.ResponderPersonal(ctx, claveChat(e), numeroDe(e), e.Info.PushName, pregunta, notas)
+	} else {
+		respuesta, err = b.ia.Responder(ctx, claveChat(e), numeroDe(e), e.Info.PushName, pregunta)
+	}
 	if err != nil {
 		if texto, ok := textoUsuario(err); ok {
 			b.responder(e, texto)

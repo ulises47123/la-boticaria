@@ -3,8 +3,10 @@ package bot
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 )
 
 // Modos de "responder": a qué chats contesta el bot.
@@ -96,7 +98,13 @@ func CargarConfigPorDefecto(ruta string, porDefecto Config) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	// Se decodifica sobre valores por defecto: json deja intactos los campos que el archivo no trae.
+	return DecodificarConfig(datos)
+}
+
+// DecodificarConfig lee el JSON de un config.json (del disco o de un respaldo). Se decodifica sobre
+// valores por defecto: los campos que el JSON no trae quedan con su valor por defecto. No valida a fondo;
+// para eso está ValidarConfig.
+func DecodificarConfig(datos []byte) (Config, error) {
 	c := Config{Reacciones: ReaccionesPorDefecto()}
 	if err := json.Unmarshal(datos, &c); err != nil {
 		return Config{}, err
@@ -105,6 +113,55 @@ func CargarConfigPorDefecto(ruta string, porDefecto Config) (Config, error) {
 		c.Responder = responderPorMigracion(c.Permitidos)
 	}
 	return c, nil
+}
+
+// ValidarConfig revisa una configuración completa (la de un respaldo) con las mismas reglas que
+// CambiarAjustes y devuelve la versión lista para guardar. No cambia nada.
+func ValidarConfig(c Config) (Config, error) {
+	out := c
+	if out.Responder == "" {
+		out.Responder = responderPorMigracion(out.Permitidos)
+	}
+	if !responderValido(out.Responder) {
+		return Config{}, fmt.Errorf("responder debe ser %q, %q o %q", ResponderTodos, ResponderSoloYo, ResponderLista)
+	}
+	jids, err := normalizarJIDs(out.Permitidos)
+	if err != nil {
+		return Config{}, err
+	}
+	out.Permitidos = jids
+	if len(out.Prefijos) == 0 {
+		out.Prefijos = append([]string(nil), PrefijosPorDefecto...)
+	} else {
+		lista, err := validarPrefijos(out.Prefijos)
+		if err != nil {
+			return Config{}, err
+		}
+		out.Prefijos = lista
+	}
+	if err := validarTexto("paquete_nombre", out.PaqueteNombre); err != nil {
+		return Config{}, err
+	}
+	if err := validarTexto("paquete_autor", out.PaqueteAutor); err != nil {
+		return Config{}, err
+	}
+	out.PaqueteNombre = strings.TrimSpace(out.PaqueteNombre)
+	out.PaqueteAutor = strings.TrimSpace(out.PaqueteAutor)
+	for id := range out.Comandos {
+		if !idValido(id) {
+			return Config{}, fmt.Errorf("comando desconocido %q", id)
+		}
+	}
+	completarReacciones(&out.Reacciones)
+	if err := validarEmojisReacciones(out.Reacciones); err != nil {
+		return Config{}, err
+	}
+	admins, err := normalizarAdministradores(out.Administradores)
+	if err != nil {
+		return Config{}, err
+	}
+	out.Administradores = admins
+	return out, nil
 }
 
 // responderPorMigracion elige el modo para una configuración del formato viejo.

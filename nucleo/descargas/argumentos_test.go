@@ -20,7 +20,7 @@ func valorDe(args []string, opcion string) (string, bool) {
 }
 
 func TestArgumentosBuscar(t *testing.T) {
-	args := argumentosYtdlp(modoBuscar, "ytsearch8:cumbia", `C:\tmp\yt-1`, 30, 100, `C:\ff\ffmpeg.exe`, "node")
+	args := argumentosYtdlp(modoBuscar, "ytsearch8:cumbia", `C:\tmp\yt-1`, 30, 100, 0, `C:\ff\ffmpeg.exe`, "node")
 	if v, _ := valorDe(args, "-f"); v != "ba" {
 		t.Errorf("formato = %q, se esperaba ba", v)
 	}
@@ -61,12 +61,16 @@ func TestArgumentosBuscar(t *testing.T) {
 
 func TestArgumentosVideoYEnlace(t *testing.T) {
 	for _, m := range []modo{modoVideo, modoEnlace} {
-		args := argumentosYtdlp(m, "https://youtu.be/x", `/tmp/yt-2`, 10, 90, "ffmpeg", "")
-		if v, _ := valorDe(args, "-f"); v != "bv*+ba/b" {
-			t.Errorf("modo %d: formato = %q", m, v)
+		args := argumentosYtdlp(m, "https://youtu.be/x", `/tmp/yt-2`, 10, 90, 64, "ffmpeg", "")
+		formato, res := "bv*+ba/b", "res:480,vcodec:h264,acodec:aac,ext:mp4:m4a"
+		if m == modoEnlace {
+			formato, res = "bv*[filesize<64M]+ba/bv*+ba/b", "res:720,vcodec:h264,acodec:aac,ext:mp4:m4a"
 		}
-		if v, _ := valorDe(args, "-S"); v != "res:480,vcodec:h264,acodec:aac,ext:mp4:m4a" {
-			t.Errorf("modo %d: -S = %q", m, v)
+		if v, _ := valorDe(args, "-f"); v != formato {
+			t.Errorf("modo %d: formato = %q, se esperaba %q", m, v, formato)
+		}
+		if v, _ := valorDe(args, "-S"); v != res {
+			t.Errorf("modo %d: -S = %q, se esperaba %q", m, v, res)
 		}
 		if v, _ := valorDe(args, "--merge-output-format"); v != "mp4" {
 			t.Errorf("modo %d: merge = %q", m, v)
@@ -333,7 +337,7 @@ func TestMoovAlFrente(t *testing.T) {
 
 func TestLimitesPorDefectoYCompletado(t *testing.T) {
 	def := LimitesPorDefecto()
-	want := Limites{MinutosMusica: 30, MinutosVideo: 10, MinutosEnlace: 20, MegasAudioMax: 100, MegasVideoMax: 90, MegasDocumentoDesde: 16}
+	want := Limites{MinutosMusica: 30, MinutosVideo: 10, MinutosEnlace: 20, MegasAudioMax: 100, MegasVideoMax: 64, MegasDocumentoVideoMax: 100, MegasDocumentoDesde: 16}
 	if def != want {
 		t.Errorf("LimitesPorDefecto = %+v", def)
 	}

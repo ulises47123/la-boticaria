@@ -195,83 +195,8 @@ func leerMetaGallery(ruta string) (string, float64) {
 	return strings.Join(strings.Fields(titulo), " "), meta.Duration
 }
 
-// enlaceTikTok baja una publicación de TikTok con gallery-dl y devuelve el MP4 listo para WhatsApp.
-func (d *Descargador) enlaceTikTok(ctx context.Context, enlace string, avance Avance) (*Video, error) {
-	objetivo, err := destino(enlace, modoEnlace)
-	if err != nil {
-		return nil, err
-	}
-	lim := d.limites()
-	var v *Video
-	err = d.ejecutar(ctx, avance, func(ctx context.Context, dir string, em *emisor) error {
-		salida, err := d.correrGalleryDl(ctx, argsGalleryDl(dir, objetivo))
-		if err != nil {
-			return tecnico("gallery-dl: "+detalleGallery(salida), "")
-		}
-		g, err := leerGaleria(dir)
-		if err != nil {
-			return ErrorUsuario{Texto: "No pude leer lo que bajé.", Detalle: err.Error()}
-		}
-		titulo := g.titulo
-		if titulo == "" {
-			titulo = "TikTok"
-		}
-		switch {
-		case len(g.videos) > 0:
-			v, err = d.galeriaVideo(ctx, g, titulo, dir, lim, em)
-		case len(g.imagenes) > 0:
-			v, err = d.galeriaFotos(ctx, g, titulo, dir, lim, em)
-		default:
-			return ErrorUsuario{Texto: "No encontré video ni fotos en ese enlace.", Detalle: "gallery-dl no dejó archivos"}
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return v, nil
-}
-
-// galeriaVideo convierte el video de gallery-dl a MP4 compatible y aplica los límites.
-func (d *Descargador) galeriaVideo(ctx context.Context, g descargaGallery, titulo, dir string, lim Limites, em *emisor) (*Video, error) {
-	mp4, info, err := d.aMp4Compatible(ctx, g.videos[0], dir, em, true)
-	if err != nil {
-		return nil, err
-	}
-	segundos := info.Segundos
-	if segundos <= 0 {
-		segundos = g.duracion
-	}
-	if segundos > float64(lim.MinutosEnlace*60) {
-		return nil, ErrorUsuario{Texto: limiteTexto(modoEnlace, lim.MinutosEnlace)}
-	}
-	tam, err := tamano(mp4)
-	if err != nil {
-		return nil, ErrorUsuario{Texto: "No pude leer el video convertido.", Detalle: err.Error()}
-	}
-	if tam > int64(lim.MegasVideoMax)*megaByte {
-		return nil, ErrorUsuario{Texto: fmt.Sprintf("El archivo pesa %.1f MB y el máximo es %d MB, no lo puedo mandar.", mb(tam), lim.MegasVideoMax)}
-	}
-	datos, err := os.ReadFile(mp4)
-	if err != nil {
-		return nil, ErrorUsuario{Texto: "No pude leer el video convertido.", Detalle: err.Error()}
-	}
-	final, err := d.probar(ctx, mp4)
-	if err != nil {
-		return nil, err
-	}
-	em.etapa(EtapaListo, 100)
-	return &Video{
-		Titulo:        titulo,
-		Segundos:      int(math.Round(segundos)),
-		MP4:           datos,
-		Ancho:         final.Ancho,
-		Alto:          final.Alto,
-		NombreArchivo: saneaNombre(titulo) + ".mp4",
-	}, nil
-}
-
-// galeriaFotos arma un video con las fotos y la música (si hay), con las mismas duraciones que galeria.js.
+// galeriaFotos arma un video con las fotos y la música, con las mismas duraciones que galeria.js, y lo deja
+// por la escalera de videoListo.
 func (d *Descargador) galeriaFotos(ctx context.Context, g descargaGallery, titulo, dir string, lim Limites, em *emisor) (*Video, error) {
 	duracionAudio := 0.0
 	if g.audio != "" {
@@ -283,7 +208,7 @@ func (d *Descargador) galeriaFotos(ctx context.Context, g descargaGallery, titul
 	}
 	segundos, total := segundosPorFoto(duracionAudio, len(g.imagenes))
 	if total > float64(lim.MinutosEnlace*60) {
-		return nil, ErrorUsuario{Texto: fmt.Sprintf("La presentación de fotos duraría %d s y el máximo es %d s.", int(math.Round(total)), lim.MinutosEnlace*60)}
+		return nil, errDefinitivo{ErrorUsuario{Texto: fmt.Sprintf("La presentación de fotos duraría %d s y el máximo es %d s.", int(math.Round(total)), lim.MinutosEnlace*60)}}
 	}
 	em.etapa(EtapaConvirtiendo, 0)
 	salida := filepath.Join(dir, "fotos.mp4")
@@ -297,24 +222,5 @@ func (d *Descargador) galeriaFotos(ctx context.Context, g descargaGallery, titul
 	if info.Codec == "" {
 		return nil, ErrorUsuario{Texto: textoGenerico, Detalle: "ffmpeg no generó la pista de video de las fotos"}
 	}
-	tam, err := tamano(salida)
-	if err != nil {
-		return nil, ErrorUsuario{Texto: "No pude leer el video convertido.", Detalle: err.Error()}
-	}
-	if tam > int64(lim.MegasVideoMax)*megaByte {
-		return nil, ErrorUsuario{Texto: fmt.Sprintf("El archivo pesa %.1f MB y el máximo es %d MB, no lo puedo mandar.", mb(tam), lim.MegasVideoMax)}
-	}
-	datos, err := os.ReadFile(salida)
-	if err != nil {
-		return nil, ErrorUsuario{Texto: "No pude leer el video convertido.", Detalle: err.Error()}
-	}
-	em.etapa(EtapaListo, 100)
-	return &Video{
-		Titulo:        titulo,
-		Segundos:      int(math.Round(total)),
-		MP4:           datos,
-		Ancho:         info.Ancho,
-		Alto:          info.Alto,
-		NombreArchivo: saneaNombre(titulo) + ".mp4",
-	}, nil
+	return d.videoListo(ctx, salida, dir, titulo, total, lim, em)
 }

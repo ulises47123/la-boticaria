@@ -17,20 +17,28 @@ import (
 	"laboticaria/nucleo/ia"
 )
 
-// asistenteFalso es un Asistente de mentira: anota cada consulta (usuario|nombre|texto).
+// asistenteFalso es un Asistente de mentira: anota cada consulta (usuario|nombre|texto) y el chat de
+// cada una, y guarda las asignaciones de prompt por chat en memoria.
 type asistenteFalso struct {
-	mu        sync.Mutex
-	activo    bool
-	nombre    string
-	respuesta string
-	err       error
-	consultas []string
+	mu            sync.Mutex
+	activo        bool
+	nombre        string
+	respuesta     string
+	err           error
+	consultas     []string
+	chats         []string
+	prompts       []ia.Prompt
+	promptGeneral string
+	porChat       map[string]string
+	// notasRecibidas guarda las notas de cada ResponderPersonal (notas_test.go).
+	notasRecibidas [][]ia.Nota
 }
 
-func (a *asistenteFalso) Responder(_ context.Context, usuario, nombre, texto string) (string, error) {
+func (a *asistenteFalso) Responder(_ context.Context, chat, usuario, nombre, texto string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.consultas = append(a.consultas, usuario+"|"+nombre+"|"+texto)
+	a.chats = append(a.chats, chat)
 	if a.err != nil {
 		return "", a.err
 	}
@@ -40,10 +48,54 @@ func (a *asistenteFalso) Responder(_ context.Context, usuario, nombre, texto str
 func (a *asistenteFalso) Activo() bool   { return a.activo }
 func (a *asistenteFalso) Nombre() string { return a.nombre }
 
+func (a *asistenteFalso) Prompts() []ia.Prompt {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]ia.Prompt(nil), a.prompts...)
+}
+
+func (a *asistenteFalso) PromptActivo() string { return a.promptGeneral }
+
+func (a *asistenteFalso) PromptDeChat(chat string) (string, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, ok := a.porChat[chat]
+	return id, ok
+}
+
+// AsignarPromptChat sigue las mismas reglas que ia.Motor: "" quita, un id inexistente es error.
+func (a *asistenteFalso) AsignarPromptChat(chat, id, _ string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if id == "" {
+		delete(a.porChat, chat)
+		return nil
+	}
+	for _, p := range a.prompts {
+		if p.ID == id {
+			if a.porChat == nil {
+				a.porChat = map[string]string{}
+			}
+			a.porChat[chat] = id
+			return nil
+		}
+	}
+	return fmt.Errorf("No encontré ese prompt.")
+}
+
 func (a *asistenteFalso) lista() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return append([]string(nil), a.consultas...)
+}
+
+// promptsDePrueba son los prompts que ve el asistente falso en las pruebas de /mica modo.
+func promptsDePrueba() []ia.Prompt {
+	return []ia.Prompt{
+		{ID: "normal", Nombre: "Normal", Texto: "x"},
+		{ID: "coqueta", Nombre: "Coqueta", Texto: "x"},
+		{ID: "picara", Nombre: "Pícara", Texto: "x"},
+	}
 }
 
 // botMica arma un bot que responde a todos, con el asistente dado.
@@ -66,6 +118,11 @@ func mensajeDe(remitente types.JID, id, texto, nombre string) *events.Message {
 }
 
 func texto0(s string) *waE2E.Message { return texto(s) }
+
+// mensajeDueno arma un mensaje enviado desde la propia cuenta (el dueño), en el chat dado.
+func mensajeDueno(chat types.JID, id, texto string) *events.Message {
+	return evento(chat, id, texto0(texto), true)
+}
 
 func TestMicaRespondeCitandoElMensaje(t *testing.T) {
 	g := &grabador{}
@@ -253,4 +310,169 @@ func containsStr(lista []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// asistenteConPrompts arma un asistente falso con prompts de prueba y el general "normal".
+func asistenteConPrompts(nombre string) *asistenteFalso {
+	return &asistenteFalso{activo: true, nombre: nombre, respuesta: "ok", prompts: promptsDePrueba(), promptGeneral: "normal"}
+}
+
+// textosDe devuelve solo los textos enviados (sin el prefijo "texto:").
+func textosDe(g *grabador) []string {
+	var out []string
+	for _, ev := range g.lista() {
+		if strings.HasPrefix(ev, "texto:") {
+			out = append(out, strings.TrimPrefix(ev, "texto:"))
+		}
+	}
+	return out
+}
+
+func TestMicaModoSinArgumentoMuestraModoYLista(t *testing.T) {
+	g := &grabador{}
+	a := asistenteConPrompts("Mica")
+	b := botMica(g, a, Config{})
+	correr(b, mensajeDe(otro, "M1", "/mica modo", "Ana"))
+	textos := textosDe(g)
+	if len(textos) != 1 {
+		t.Fatalf("textos = %q", textos)
+	}
+	for _, want := range []string{"Modo de este chat: general (*Normal*).", "- Coqueta (coqueta)", "- Pícara (picara)", "/mica modo general"} {
+		if !strings.Contains(textos[0], want) {
+			t.Errorf("falta %q en la respuesta: %q", want, textos[0])
+		}
+	}
+	if len(a.lista()) != 0 {
+		t.Fatal("/mica modo no debe consultar al motor")
+	}
+}
+
+func TestMicaModoAsignaPorNombreSinMayusculasNiTildes(t *testing.T) {
+	g := &grabador{}
+	a := asistenteConPrompts("Mica")
+	b := botMica(g, a, Config{})
+	clave := otro.ToNonAD().String()
+	correr(b, mensajeDueno(otro, "M1", "/mica modo COQUETA"))
+	if id, ok := a.PromptDeChat(clave); !ok || id != "coqueta" {
+		t.Fatalf("asignación = %q, %v; se esperaba coqueta", id, ok)
+	}
+	correr(b, mensajeDueno(otro, "M2", "/mica modo pICARA"))
+	if id, _ := a.PromptDeChat(clave); id != "picara" {
+		t.Fatalf("por nombre con tilde no asignó: %q", id)
+	}
+	correr(b, mensajeDueno(otro, "M3", "/mica modo normal"))
+	if _, ok := a.PromptDeChat(clave); ok {
+		t.Fatal("/mica modo normal debe quitar la asignación")
+	}
+	textos := textosDe(g)
+	if !containsStr(textos, "Listo: en este chat Mica usa el prompt *Coqueta*.") {
+		t.Errorf("falta el aviso de asignación: %q", textos)
+	}
+	if !containsStr(textos, "Listo: en este chat Mica vuelve al prompt general.") {
+		t.Errorf("falta el aviso de quitar: %q", textos)
+	}
+}
+
+func TestMicaModoPorIdYGeneral(t *testing.T) {
+	g := &grabador{}
+	a := asistenteConPrompts("Mica")
+	b := botMica(g, a, Config{})
+	clave := otro.ToNonAD().String()
+	correr(b, mensajeDueno(otro, "M1", "/mica modo picara"))
+	if id, _ := a.PromptDeChat(clave); id != "picara" {
+		t.Fatalf("por id no asignó: %q", id)
+	}
+	correr(b, mensajeDueno(otro, "M2", "/mica modo General"))
+	if _, ok := a.PromptDeChat(clave); ok {
+		t.Fatal("/mica modo general debe quitar la asignación")
+	}
+}
+
+func TestMicaModoPromptInexistente(t *testing.T) {
+	g := &grabador{}
+	a := asistenteConPrompts("Mica")
+	b := botMica(g, a, Config{})
+	correr(b, mensajeDueno(otro, "M1", "/mica modo rarisima"))
+	if _, ok := a.PromptDeChat(otro.ToNonAD().String()); ok {
+		t.Fatal("un prompt inexistente no debe asignarse")
+	}
+	if textos := textosDe(g); !containsStr(textos, "No encontré ese prompt. Escribí solo /mica modo para ver la lista.") {
+		t.Fatalf("respuesta = %q", textos)
+	}
+}
+
+func TestMicaModoSoloDuenoYAdministradores(t *testing.T) {
+	// Un extraño recibe el aviso y no cambia nada.
+	g := &grabador{ident: []types.JID{yo}}
+	a := asistenteConPrompts("Mica")
+	b := botMica(g, a, Config{})
+	correr(b, mensajeDe(otro, "M1", "/mica modo coqueta", "Ana"))
+	if _, ok := a.PromptDeChat(otro.ToNonAD().String()); ok {
+		t.Fatal("un extraño cambió el modo")
+	}
+	if !containsStr(textosDe(g), textoModoSinPermiso) {
+		t.Fatalf("falta el aviso de permisos: %q", textosDe(g))
+	}
+
+	// El dueño de la cuenta (mensaje propio) sí puede.
+	correr(b, evento(otro, "M2", texto0("/mica modo coqueta"), true))
+	if id, _ := a.PromptDeChat(otro.ToNonAD().String()); id != "coqueta" {
+		t.Fatalf("el dueño no pudo cambiar el modo: %q", id)
+	}
+
+	// Un administrador de la lista también puede.
+	admin := types.NewJID("5491155550001", types.DefaultUserServer)
+	ba := Nuevo(Opciones{Enviador: g, Config: Config{Responder: ResponderTodos, Administradores: []string{admin.String()}},
+		Reloj: func() time.Time { return ahora }, IA: a})
+	chatAdmin := types.NewJID("5491177770000", types.DefaultUserServer)
+	correr(ba, mensajeDe(chatAdmin, "M3", "/mica modo picara", "Ana"))
+	if _, ok := a.PromptDeChat(chatAdmin.ToNonAD().String()); ok {
+		t.Fatal("el mensaje de un administrador que no es el remitente no debe contar")
+	}
+	e := mensajeDe(chatAdmin, "M4", "/mica modo picara", "Ana")
+	e.Info.Sender = admin
+	correr(ba, e)
+	if id, _ := a.PromptDeChat(chatAdmin.ToNonAD().String()); id != "picara" {
+		t.Fatalf("el administrador no pudo cambiar el modo: %q", id)
+	}
+}
+
+func TestMicaModoConNombreDelAsistente(t *testing.T) {
+	g := &grabador{}
+	a := asistenteConPrompts("Soledad")
+	b := botMica(g, a, Config{})
+	correr(b, mensajeDe(otro, "M1", ".soledad modo", "Ana"))
+	if textos := textosDe(g); len(textos) != 1 || !strings.Contains(textos[0], "/soledad modo general") {
+		t.Fatalf("con el nombre Soledad debe mostrar el comando con ese nombre: %q", textos)
+	}
+	correr(b, mensajeDueno(otro, "M2", ".soledad modo coqueta"))
+	if id, _ := a.PromptDeChat(otro.ToNonAD().String()); id != "coqueta" {
+		t.Fatalf("con .soledad no asignó: %q", id)
+	}
+	// /mica sigue funcionando junto al nombre del asistente.
+	correr(b, mensajeDueno(otro, "M3", "/mica modo normal"))
+	if _, ok := a.PromptDeChat(otro.ToNonAD().String()); ok {
+		t.Fatal("/mica modo normal debe quitar la asignación también con otro nombre")
+	}
+}
+
+func TestMicaPasaElChatAlMotor(t *testing.T) {
+	g := &grabador{}
+	a := asistenteConPrompts("Mica")
+	b := botMica(g, a, Config{})
+	correr(b, mensajeDe(otro, "M1", "/mica hola", "Ana"))
+	if len(a.chats) != 1 || a.chats[0] != otro.ToNonAD().String() {
+		t.Fatalf("el chat que llegó al motor = %q", a.chats)
+	}
+}
+
+func TestMicaModoAsistenteApagadoEnSilencio(t *testing.T) {
+	g := &grabador{}
+	a := asistenteConPrompts("Mica")
+	a.activo = false
+	b := botMica(g, a, Config{})
+	correr(b, mensajeDe(otro, "M1", "/mica modo coqueta", "Ana"))
+	if len(g.lista()) != 0 {
+		t.Fatalf("con la IA apagada /mica modo no debe responder: %q", g.lista())
+	}
 }

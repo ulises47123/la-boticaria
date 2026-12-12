@@ -54,7 +54,7 @@ const (
 
 // argumentosYtdlp arma los argumentos de yt-dlp para cada modo. Sin shell: cada elemento es un argumento.
 // La búsqueda baja solo el audio (-f ba) y ffmpeg lo convierte después; los videos siguen la versión de PC.
-func argumentosYtdlp(m modo, objetivo, dir string, minutos, megas int, ffmpeg, jsRuntime string) []string {
+func argumentosYtdlp(m modo, objetivo, dir string, minutos, megas, preferidos int, ffmpeg, jsRuntime string) []string {
 	args := []string{
 		"--no-playlist", "--no-quiet", "--no-warnings", "--newline", "--progress",
 		// Solo porcentaje, total, velocidad y eta reales de yt-dlp. Sin dato, el campo llega como NA.
@@ -77,9 +77,14 @@ func argumentosYtdlp(m modo, objetivo, dir string, minutos, megas int, ffmpeg, j
 		args = append(args, "-f", "ba")
 		impresion = "after_move:FIN %(title)s\t%(artist,creator,uploader)s\t%(duration)s\t%(thumbnail)s\t%(filepath)s"
 	} else {
+		formato, resolucion := "bv*+ba/b", resolucionPreferida
+		if m == modoEnlace {
+			// /ins: hasta 720 px, y primero los formatos que entran en MegasVideoMax (si los hay)
+			formato, resolucion = fmt.Sprintf("bv*[filesize<%dM]+ba/bv*+ba/b", preferidos), ladoMaximoVideo
+		}
 		args = append(args,
-			"-f", "bv*+ba/b",
-			"-S", fmt.Sprintf("res:%d,vcodec:h264,acodec:aac,ext:mp4:m4a", resolucionPreferida),
+			"-f", formato,
+			"-S", fmt.Sprintf("res:%d,vcodec:h264,acodec:aac,ext:mp4:m4a", resolucion),
 			"--merge-output-format", "mp4",
 		)
 		impresion = "after_move:FIN %(title)s\t%(duration)s\t%(thumbnail)s\t%(filepath)s"

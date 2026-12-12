@@ -28,6 +28,8 @@ var (
 	plReBotOff = `(?i)^%P%\s*botoff$`
 	// Ayuda: .ayuda [categoría], con sus alias.
 	plReAyuda = `(?i)^%P%\s*(?:ayuda|help|menu|comandos)(?:\s+([\s\S]*))?$`
+	// Mis notas: /nota <texto> (solo el dueño, con el RAG encendido; ver notas.go).
+	plReNota = `(?i)^%P%\s*nota(?:\s+([\s\S]*))?$`
 )
 
 // patrones son las expresiones de los comandos para un juego de prefijos.
@@ -36,6 +38,7 @@ type patrones struct {
 	buscar, youtubeM, youtube, enlace       *regexp.Regexp
 	bot, botOn, botOff                      *regexp.Regexp
 	ayuda                                   *regexp.Regexp
+	nota                                    *regexp.Regexp
 }
 
 // alternativas arma el grupo (?:a|b|...) con los prefijos escapados. Los más largos van primero,
@@ -72,6 +75,7 @@ func compilarPatrones(prefijos []string) *patrones {
 		botOn:        c(plReBotOn),
 		botOff:       c(plReBotOff),
 		ayuda:        c(plReAyuda),
+		nota:         c(plReNota),
 	}
 }
 
@@ -123,6 +127,9 @@ func (p *patrones) interpretar(texto string) (cmd, resto string, ok bool) {
 	if r := p.ayuda.FindStringSubmatch(texto); r != nil {
 		return "ayuda", strings.TrimSpace(r[1]), true
 	}
+	if r := p.nota.FindStringSubmatch(texto); r != nil {
+		return "nota", strings.TrimSpace(r[1]), true
+	}
 	return "", "", false
 }
 
@@ -145,7 +152,7 @@ var ListaComandos = []Comando{
 	{ID: "buscar", Nombre: "Buscar música", Descripcion: "Busca una canción y la manda como audio.", Ejemplo: "/buscar nombre de la canción", Categoria: "basicos", PorDefecto: true},
 	{ID: "youtube", Nombre: "Video de YouTube", Descripcion: "Baja un video de YouTube.", Ejemplo: "/youtube nombre o enlace", Categoria: "basicos", PorDefecto: true},
 	{ID: "youtube-m", Nombre: "Música de YouTube", Descripcion: "Baja el audio de YouTube como mp3.", Ejemplo: "/youtube-m nombre o enlace", Categoria: "basicos", PorDefecto: true},
-	{ID: "ins", Nombre: "Descargar enlace", Descripcion: "Baja el video de Instagram, TikTok u otra página.", Ejemplo: "/ins https://...", Categoria: "basicos", PorDefecto: true},
+	{ID: "ins", Nombre: "Descargar enlace", Descripcion: "Baja el video o las fotos de Instagram, TikTok u otra página. Con s, las fotos van como sticker.", Ejemplo: "/ins https://...  (o /ins s https://...)", Categoria: "basicos", PorDefecto: true},
 	{ID: "mica", Nombre: "Mica (IA)", Descripcion: "Responde una pregunta corta con inteligencia artificial.", Ejemplo: "/mica tu pregunta", Categoria: "basicos", PorDefecto: true},
 	{ID: "ayuda", Nombre: "Ayuda", Descripcion: "Muestra la lista de comandos que responden ahora.", Ejemplo: "/ayuda  (o /ayuda juegos)", Categoria: "basicos", PorDefecto: true},
 }

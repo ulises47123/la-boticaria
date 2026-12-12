@@ -223,7 +223,7 @@ func TestRespaldoPorCodigo(t *testing.T) {
 			a := agregar(t, m, malo.URL, "clave-mala")
 			b := agregar(t, m, bueno.URL, "clave-buena")
 
-			resp, err := m.Responder(context.Background(), "5491100000001", "Ana", "hola")
+			resp, err := m.Responder(context.Background(), "", "5491100000001", "Ana", "hola")
 			if err != nil {
 				t.Fatalf("Responder: %v", err)
 			}
@@ -250,7 +250,7 @@ func TestRespaldoTimeout(t *testing.T) {
 	a := agregar(t, m, lenta.URL, "clave-lenta")
 	agregar(t, m, bueno.URL, "clave-buena")
 
-	resp, err := m.Responder(context.Background(), "5491100000002", "Ana", "hola")
+	resp, err := m.Responder(context.Background(), "", "5491100000002", "Ana", "hola")
 	if err != nil || resp != "hola" {
 		t.Fatalf("Responder = %q, %v", resp, err)
 	}
@@ -268,7 +268,7 @@ func TestRespaldo429PausaSinBorrar(t *testing.T) {
 	ctx := context.Background()
 
 	// primera vez: la clave limitada responde 429 y queda en pausa
-	if resp, err := m.Responder(ctx, "5491100000003", "Ana", "uno"); err != nil || resp != "hola" {
+	if resp, err := m.Responder(ctx, "", "5491100000003", "Ana", "uno"); err != nil || resp != "hola" {
 		t.Fatalf("primera consulta: %q, %v", resp, err)
 	}
 	if contador.cuantas() != 1 {
@@ -279,7 +279,7 @@ func TestRespaldo429PausaSinBorrar(t *testing.T) {
 	}
 
 	// dentro de la pausa no se la vuelve a llamar
-	if _, err := m.Responder(ctx, "5491100000003", "Ana", "dos"); err != nil {
+	if _, err := m.Responder(ctx, "", "5491100000003", "Ana", "dos"); err != nil {
 		t.Fatalf("segunda consulta: %v", err)
 	}
 	if contador.cuantas() != 1 {
@@ -288,7 +288,7 @@ func TestRespaldo429PausaSinBorrar(t *testing.T) {
 
 	// pasado Retry-After vuelve a probarse, y la clave sigue en la lista
 	r.t = r.t.Add(31 * time.Second)
-	if _, err := m.Responder(ctx, "5491100000003", "Ana", "tres"); err != nil {
+	if _, err := m.Responder(ctx, "", "5491100000003", "Ana", "tres"); err != nil {
 		t.Fatalf("tercera consulta: %v", err)
 	}
 	if contador.cuantas() != 2 {
@@ -301,14 +301,14 @@ func TestRespaldo429PausaSinBorrar(t *testing.T) {
 
 func TestSinClavesYTodasFallan(t *testing.T) {
 	m, _ := nuevoMotor(t)
-	_, err := m.Responder(context.Background(), "5491100000004", "Ana", "hola")
+	_, err := m.Responder(context.Background(), "", "5491100000004", "Ana", "hola")
 	if got := textoDelError(t, err); got != "Todavía no hay ninguna clave de IA cargada. Agregá una desde el panel." {
 		t.Errorf("texto = %q", got)
 	}
 
 	malo, _ := servidorCodigo(t, 500, nil)
 	agregar(t, m, malo.URL, "clave-mala")
-	_, err = m.Responder(context.Background(), "5491100000004", "Ana", "hola")
+	_, err = m.Responder(context.Background(), "", "5491100000004", "Ana", "hola")
 	textoDelError(t, err)
 	// la consulta fallida no gasta cupo del día
 	m.mu.Lock()
@@ -327,7 +327,7 @@ func TestPrioridadYDosClavesDelMismoProveedor(t *testing.T) {
 	cb := agregar(t, m, b.URL, "clave-B")
 	ctx := context.Background()
 
-	resp, _ := m.Responder(ctx, "5491100000005", "Ana", "hola")
+	resp, _ := m.Responder(ctx, "", "5491100000005", "Ana", "hola")
 	if resp != "a" || contadorB.cuantas() != 0 {
 		t.Fatalf("debía usar la primera clave: resp=%q, llamadas B=%d", resp, contadorB.cuantas())
 	}
@@ -336,7 +336,7 @@ func TestPrioridadYDosClavesDelMismoProveedor(t *testing.T) {
 	if err := m.MoverClave(cb.ID, 0); err != nil {
 		t.Fatal(err)
 	}
-	resp, _ = m.Responder(ctx, "5491100000005", "Ana", "hola")
+	resp, _ = m.Responder(ctx, "", "5491100000005", "Ana", "hola")
 	if resp != "b" {
 		t.Errorf("después de mover, respuesta = %q, se esperaba b", resp)
 	}
@@ -346,7 +346,7 @@ func TestPrioridadYDosClavesDelMismoProveedor(t *testing.T) {
 	if _, err := m.EditarClave(cb.ID, nil, nil, nil, nil, &off); err != nil {
 		t.Fatal(err)
 	}
-	resp, _ = m.Responder(ctx, "5491100000005", "Ana", "hola")
+	resp, _ = m.Responder(ctx, "", "5491100000005", "Ana", "hola")
 	if resp != "a" {
 		t.Errorf("con B desactivada, respuesta = %q, se esperaba a", resp)
 	}
@@ -377,12 +377,12 @@ func TestMemoriaDiezMensajes(t *testing.T) {
 	}
 	ctx := context.Background()
 	for i := 1; i <= 6; i++ {
-		if _, err := m.Responder(ctx, "5491100000006", "Ana", "m"+string(rune('0'+i))); err != nil {
+		if _, err := m.Responder(ctx, "", "5491100000006", "Ana", "m"+string(rune('0'+i))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// la séptima consulta manda: sistema + 10 de historia + la pregunta nueva
-	if _, err := m.Responder(ctx, "5491100000006", "Ana", "m7"); err != nil {
+	if _, err := m.Responder(ctx, "", "5491100000006", "Ana", "m7"); err != nil {
 		t.Fatal(err)
 	}
 	msgs := mensajesDe(t, f.ultimoCuerpo())
@@ -402,17 +402,17 @@ func TestOlvidoPorTiempoYOlvidar(t *testing.T) {
 	srv, f := servidorOK(t, "ok")
 	agregar(t, m, srv.URL, "clave")
 	ctx := context.Background()
-	m.Responder(ctx, "5491100000007", "Ana", "uno")
+	m.Responder(ctx, "", "5491100000007", "Ana", "uno")
 
 	r.t = r.t.Add(61 * time.Minute) // pasan más de MemoriaMinutos sin hablar
-	m.Responder(ctx, "5491100000007", "Ana", "dos")
+	m.Responder(ctx, "", "5491100000007", "Ana", "dos")
 	if msgs := mensajesDe(t, f.ultimoCuerpo()); len(msgs) != 2 {
 		t.Errorf("tras el olvido por tiempo, mensajes = %d, se esperaban 2 (sistema y pregunta)", len(msgs))
 	}
 
-	m.Responder(ctx, "5491100000007", "Ana", "tres")
+	m.Responder(ctx, "", "5491100000007", "Ana", "tres")
 	m.Olvidar("5491100000007")
-	m.Responder(ctx, "5491100000007", "Ana", "cuatro")
+	m.Responder(ctx, "", "5491100000007", "Ana", "cuatro")
 	if msgs := mensajesDe(t, f.ultimoCuerpo()); len(msgs) != 2 {
 		t.Errorf("tras Olvidar, mensajes = %d, se esperaban 2", len(msgs))
 	}
@@ -434,7 +434,7 @@ func TestNombreLlegaYNumeroNo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := m.Responder(context.Background(), numero, "Ana", "hola"); err != nil {
+	if _, err := m.Responder(context.Background(), "", numero, "Ana", "hola"); err != nil {
 		t.Fatal(err)
 	}
 	cuerpo := f.ultimoCuerpo()
@@ -446,7 +446,7 @@ func TestNombreLlegaYNumeroNo(t *testing.T) {
 	}
 
 	// si el nombre es un número o está vacío, se usa "amigo"
-	m.Responder(context.Background(), numero, numero, "hola")
+	m.Responder(context.Background(), "", numero, numero, "hola")
 	if !strings.Contains(f.ultimoCuerpo(), "Estás hablando con amigo.") || strings.Contains(f.ultimoCuerpo(), numero) {
 		t.Errorf("nombre numérico no reemplazado por amigo")
 	}
@@ -491,7 +491,7 @@ func TestRespuestaConRazonamientoEnCampoAparte(t *testing.T) {
 		w.Write([]byte(`{"choices":[{"message":{"content":"<think>x</think>Listo","reasoning_content":"no va"}}]}`))
 	})
 	agregar(t, m, srv.URL, "clave")
-	resp, err := m.Responder(context.Background(), "5491100000008", "Ana", "hola")
+	resp, err := m.Responder(context.Background(), "", "5491100000008", "Ana", "hola")
 	if err != nil || resp != "Listo" {
 		t.Errorf("respuesta = %q, %v", resp, err)
 	}
@@ -505,7 +505,7 @@ func TestRespuestaVaciaPasaALaSiguiente(t *testing.T) {
 	bueno, _ := servidorOK(t, "hola")
 	agregar(t, m, vacia.URL, "vacia")
 	agregar(t, m, bueno.URL, "buena")
-	resp, err := m.Responder(context.Background(), "5491100000009", "Ana", "hola")
+	resp, err := m.Responder(context.Background(), "", "5491100000009", "Ana", "hola")
 	if err != nil || resp != "hola" {
 		t.Errorf("respuesta = %q, %v", resp, err)
 	}
@@ -521,19 +521,19 @@ func TestLimiteDiario(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	m.Responder(ctx, "5491100000010", "Ana", "uno")
-	m.Responder(ctx, "5491100000010", "Ana", "dos")
-	_, err := m.Responder(ctx, "5491100000010", "Ana", "tres")
+	m.Responder(ctx, "", "5491100000010", "Ana", "uno")
+	m.Responder(ctx, "", "5491100000010", "Ana", "dos")
+	_, err := m.Responder(ctx, "", "5491100000010", "Ana", "tres")
 	if got := textoDelError(t, err); !strings.Contains(got, "2 consultas de hoy") {
 		t.Errorf("texto del límite = %q", got)
 	}
 	// otro usuario tiene su propio cupo
-	if _, err := m.Responder(ctx, "5491100000011", "Bruno", "hola"); err != nil {
+	if _, err := m.Responder(ctx, "", "5491100000011", "Bruno", "hola"); err != nil {
 		t.Errorf("otro usuario no debía quedar limitado: %v", err)
 	}
 	// al día siguiente se reinicia
 	r.t = time.Date(2026, 12, 8, 8, 0, 0, 0, time.Local)
-	if _, err := m.Responder(ctx, "5491100000010", "Ana", "cuatro"); err != nil {
+	if _, err := m.Responder(ctx, "", "5491100000010", "Ana", "cuatro"); err != nil {
 		t.Errorf("al día siguiente debía poder consultar: %v", err)
 	}
 }
@@ -698,10 +698,183 @@ func TestConcurrencia(t *testing.T) {
 			wg.Add(1)
 			go func(id string) {
 				defer wg.Done()
-				m.Responder(context.Background(), id, "Ana", "hola")
+				m.Responder(context.Background(), "", id, "Ana", "hola")
 				m.Config()
 			}(id)
 		}
 	}
 	wg.Wait()
+}
+
+// ---- prompts por chat y ejemplos de la versión 1.3 ------------------------
+
+const chatPrueba = "5491100000100@s.whatsapp.net"
+
+func TestPromptPorChatUsaElDelChat(t *testing.T) {
+	m, _ := nuevoMotor(t)
+	srv, f := servidorOK(t, "ok")
+	agregar(t, m, srv.URL, "clave")
+	if err := m.AsignarPromptChat(chatPrueba, "coqueta", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Responder(context.Background(), chatPrueba, "5491100000101", "Ana", "hola"); err != nil {
+		t.Fatal(err)
+	}
+	if cuerpo := f.ultimoCuerpo(); !strings.Contains(cuerpo, "Sos Mica, una asistente pícara") {
+		t.Errorf("el chat con prompt asignado no usó Coqueta: %s", cuerpo)
+	}
+	// Otro chat sin asignación usa el prompt en uso (Normal).
+	if _, err := m.Responder(context.Background(), "5491100000199@s.whatsapp.net", "5491100000102", "Ana", "hola"); err != nil {
+		t.Fatal(err)
+	}
+	if cuerpo := f.ultimoCuerpo(); !strings.Contains(cuerpo, "Sos Mica, una asistente amable y alegre") {
+		t.Errorf("el chat sin asignación no usó el prompt en uso: %s", cuerpo)
+	}
+	// El prompt de seguridad sigue en el texto de Coqueta.
+	if cuerpo := f.ultimoCuerpo(); strings.Contains(cuerpo, "pícara") {
+		t.Errorf("el prompt general no debe llevar Coqueta")
+	}
+}
+
+func TestAsignarPromptChatValidaYQuita(t *testing.T) {
+	m, _ := nuevoMotor(t)
+	if err := m.AsignarPromptChat(chatPrueba, "noexiste", ""); err == nil {
+		t.Error("asignar un prompt inexistente debía fallar")
+	}
+	if err := m.AsignarPromptChat("", "coqueta", ""); err == nil {
+		t.Error("asignar sin chat debía fallar")
+	}
+	if err := m.AsignarPromptChat(chatPrueba, "agresiva", "Familia"); err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := m.PromptDeChat(chatPrueba); !ok || id != "agresiva" {
+		t.Fatalf("PromptDeChat = %q, %v", id, ok)
+	}
+	// Sin nombre nuevo, se conserva el que ya estaba.
+	if err := m.AsignarPromptChat(chatPrueba, "coqueta", ""); err != nil {
+		t.Fatal(err)
+	}
+	if c := m.Config().PromptPorChat[chatPrueba]; c.Prompt != "coqueta" || c.Nombre != "Familia" {
+		t.Errorf("asignación = %+v; se esperaba coqueta con el nombre Familia", c)
+	}
+	if err := m.AsignarPromptChat(chatPrueba, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.PromptDeChat(chatPrueba); ok {
+		t.Error("con promptID vacío la asignación debía quitarse")
+	}
+}
+
+func TestAsignacionSobreviveRecargarYBorrarPromptLaQuita(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "ia.json")
+	m, err := Nuevo(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AsignarPromptChat(chatPrueba, "coqueta", "Familia"); err != nil {
+		t.Fatal(err)
+	}
+	m2, err := Nuevo(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := m2.PromptDeChat(chatPrueba); !ok || id != "coqueta" {
+		t.Fatalf("la asignación no sobrevivió a recargar: %q, %v", id, ok)
+	}
+	if err := m2.BorrarPrompt("coqueta"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m2.PromptDeChat(chatPrueba); ok {
+		t.Error("al borrar el prompt, la asignación debía quitarse")
+	}
+	if n := len(m2.Config().PromptPorChat); n != 0 {
+		t.Errorf("quedaron %d asignaciones de un prompt borrado", n)
+	}
+}
+
+func TestAjustarNoTocaPromptPorChat(t *testing.T) {
+	m, _ := nuevoMotor(t)
+	if err := m.AsignarPromptChat(chatPrueba, "coqueta", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Ajustar(func(c *Config) { c.PromptPorChat = nil; c.Nombre = "Lola" }); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.PromptDeChat(chatPrueba); !ok {
+		t.Error("Ajustar no debe tocar las asignaciones por chat")
+	}
+}
+
+func TestCopiarConfigCopiaElMapa(t *testing.T) {
+	c := configPorDefecto()
+	c.PromptPorChat[chatPrueba] = PromptChat{Prompt: "normal"}
+	copia := copiarConfig(c)
+	copia.PromptPorChat[chatPrueba] = PromptChat{Prompt: "loca"}
+	if c.PromptPorChat[chatPrueba].Prompt != "normal" {
+		t.Error("copiarConfig compartió el mapa de asignaciones con el original")
+	}
+}
+
+func TestConfigPorDefectoTieneEjemplos13(t *testing.T) {
+	c := configPorDefecto()
+	if !c.Ejemplos13 || indicePrompt(c.Prompts, "coqueta") < 0 || indicePrompt(c.Prompts, "agresiva") < 0 {
+		t.Fatalf("la config por defecto debe traer Coqueta y Agresiva marcadas: %+v", c.Ejemplos13)
+	}
+	if n := len(c.Prompts); n != 5 {
+		t.Errorf("prompts por defecto = %d, se esperaban 5", n)
+	}
+}
+
+// Un ia.json de antes de la versión 1.3 (sin ejemplos13 ni promptPorChat) recibe los dos prompts una sola vez.
+func TestMigracionEjemplos13UnaSolaVez(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "ia.json")
+	viejo := `{"activo":true,"nombre":"Mica","promptActivo":"normal","prompts":[{"id":"normal","nombre":"Normal","texto":"Sos {bot}."}],"claves":[],"memoriaMensajes":10,"memoriaMinutos":60,"limiteDiario":5,"maxTokens":400,"temperatura":0.6}`
+	if err := os.WriteFile(ruta, []byte(viejo), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Nuevo(ruta)
+	if err != nil {
+		t.Fatalf("un ia.json viejo no debe fallar: %v", err)
+	}
+	if n := len(m.Config().Prompts); n != 3 {
+		t.Fatalf("prompts tras migrar = %d, se esperaban 3 (Normal, Coqueta, Agresiva)", n)
+	}
+	if len(m.Config().PromptPorChat) != 0 {
+		t.Error("un ia.json viejo no tiene asignaciones")
+	}
+	if err := m.BorrarPrompt("coqueta"); err != nil {
+		t.Fatal(err)
+	}
+	// Al recargar, la persona borró Coqueta: no vuelve.
+	m2, err := Nuevo(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if indicePrompt(m2.Config().Prompts, "coqueta") >= 0 {
+		t.Error("Coqueta volvió a agregarse después de borrarla")
+	}
+	if indicePrompt(m2.Config().Prompts, "agresiva") < 0 {
+		t.Error("Agresiva debía quedar")
+	}
+}
+
+func TestLimpiarPromptPorChatAlCargar(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "ia.json")
+	raro := `{"activo":true,"nombre":"Mica","promptActivo":"normal","prompts":[{"id":"normal","nombre":"Normal","texto":"Sos {bot}."}],"promptPorChat":{"` + chatPrueba + `":{"prompt":"fantasma","nombre":"X"},"":{"prompt":"normal"},"` + chatPrueba + `2":{"prompt":"normal"}},"ejemplos13":true}`
+	if err := os.WriteFile(ruta, []byte(raro), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Nuevo(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.PromptDeChat(chatPrueba); ok {
+		t.Error("una asignación a un prompt que no existe debía quitarse")
+	}
+	if id, ok := m.PromptDeChat(chatPrueba + "2"); !ok || id != "normal" {
+		t.Errorf("la asignación válida se perdió: %q, %v", id, ok)
+	}
+	if _, ok := m.Config().PromptPorChat[""]; ok {
+		t.Error("una clave vacía debía quitarse")
+	}
 }

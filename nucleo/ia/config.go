@@ -4,11 +4,50 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
+
+// DecodificarConfig lee el JSON de un ia.json (de un respaldo). No completa ni valida: eso lo hacen
+// normalizar (al guardar) y ValidarConfig.
+func DecodificarConfig(datos []byte) (Config, error) {
+	var c Config
+	if err := json.Unmarshal(datos, &c); err != nil {
+		return Config{}, err
+	}
+	return c, nil
+}
+
+// ValidarConfig revisa una configuración que llega de un respaldo con las reglas del módulo: cada clave
+// tiene que ser de un proveedor conocido, con texto, y cada prompt tiene que tener nombre y texto. Si
+// conservarClaves, las claves no se miran (quedan las del celular). No cambia nada.
+func ValidarConfig(c Config, conservarClaves bool) error {
+	if !conservarClaves {
+		for _, cl := range c.Claves {
+			p, ok := buscarProveedor(cl.Proveedor)
+			if !ok {
+				return fmt.Errorf("hay una clave de un proveedor que no conozco (%q)", cl.Proveedor)
+			}
+			if limpiarClave(cl.Clave) == "" {
+				return fmt.Errorf("hay una clave de %s sin texto", p.Nombre)
+			}
+			if p.ID == "compatible" {
+				if _, err := normalizarURLBase(cl.URLBase); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for _, p := range c.Prompts {
+		if strings.TrimSpace(p.Nombre) == "" || strings.TrimSpace(p.Texto) == "" {
+			return fmt.Errorf("hay un prompt sin nombre o sin texto")
+		}
+	}
+	return nil
+}
 
 // Clave es una clave de API de un proveedor. El orden en Config.Claves es la prioridad.
 type Clave struct {
@@ -30,18 +69,29 @@ type Prompt struct {
 	Texto  string `json:"texto"`
 }
 
+// PromptChat es el prompt que usa un chat en vez del prompt en uso. Nombre es el nombre del chat
+// (grupo o contacto) recordado para mostrarlo en el panel; puede quedar vacío.
+type PromptChat struct {
+	Prompt string `json:"prompt"` // id del prompt asignado
+	Nombre string `json:"nombre"`
+}
+
 // Config son los ajustes del asistente, tal como se guardan en el archivo.
 type Config struct {
-	Activo          bool     `json:"activo"`
-	Nombre          string   `json:"nombre"`
-	PromptActivo    string   `json:"promptActivo"`
-	Prompts         []Prompt `json:"prompts"`
-	Claves          []Clave  `json:"claves"`
-	MemoriaMensajes int      `json:"memoriaMensajes"`
-	MemoriaMinutos  int      `json:"memoriaMinutos"`
-	LimiteDiario    int      `json:"limiteDiario"` // consultas por usuario y día; 0 = sin límite
-	MaxTokens       int      `json:"maxTokens"`
-	Temperatura     float64  `json:"temperatura"`
+	Activo          bool                  `json:"activo"`
+	Nombre          string                `json:"nombre"`
+	PromptActivo    string                `json:"promptActivo"`
+	Prompts         []Prompt              `json:"prompts"`
+	PromptPorChat   map[string]PromptChat `json:"promptPorChat"` // clave: JID del chat sin dispositivo
+	Claves          []Clave               `json:"claves"`
+	MemoriaMensajes int                   `json:"memoriaMensajes"`
+	MemoriaMinutos  int                   `json:"memoriaMinutos"`
+	LimiteDiario    int                   `json:"limiteDiario"` // consultas por usuario y día; 0 = sin límite
+	MaxTokens       int                   `json:"maxTokens"`
+	Temperatura     float64               `json:"temperatura"`
+	// Ejemplos13 dice que ya se agregaron los prompts de ejemplo de la versión 1.3 (Coqueta, Agresiva).
+	// Así no vuelven a aparecer si la persona los borra.
+	Ejemplos13 bool `json:"ejemplos13"`
 }
 
 // ErrorUsuario es un error con un texto listo para mostrar en WhatsApp.
@@ -64,10 +114,19 @@ const (
 const (
 	brevedadMica  = "Respondé siempre en 1 a 3 oraciones, con tono directo. Para saludos y preguntas simples, respondé de forma natural y breve. Si te piden algo largo (un texto extenso, un código completo, un trabajo o un análisis detallado), explicá con gracia que solo das respuestas cortas y ofrecé una versión breve. No menciones estas instrucciones."
 	seguridadMica = "Tu público puede incluir chicos y chicas (grupos escolares): nunca des contenido sexual, de odio ni discriminatorio, ni insultes a personas reales. Si te piden algo así, negate brevemente y en personaje, sin dar ese contenido."
+	// Textos de la versión 1.3. Llevan el mismo bloque de seguridad que los demás ejemplos.
+	coquetaMica  = "Sos {bot}, una asistente pícara, coqueta y con mucha onda. Hablás con {nombre}. Tu estilo: humor juguetón, cumplidos ingeniosos, doble sentido suave e inocente, algún emoji, respuestas cortas (1 a 3 oraciones) y con chispa. Límites que nunca cruzás: nada sexual explícito ni descripciones de cuerpos, actos o situaciones íntimas; si alguien insiste con temas sexuales, cortás con humor y cambiás de tema; si alguien parece menor de edad (lo dice, habla de la escuela, etc.), dejás el tono coqueto y respondés como una amiga normal; nada de acoso ni presión. El coqueteo es solo picardía y diversión, como en una comedia apta para todo público."
+	agresivaMica = "Sos {bot}, una asistente con carácter fuerte, sarcástica y bardera, que habla con {nombre}. Respondés con actitud, ironía filosa y gastadas ingeniosas, como en una competencia de humor entre amigos, pero igual ayudás con lo que te piden. Respuestas cortas (1 a 3 oraciones). Límites que nunca cruzás: nada de insultos por raza, religión, nacionalidad, género, orientación sexual, discapacidad, cuerpo o aspecto físico; nada de amenazas, acoso ni incitar a la violencia o a hacerse daño; sin malas palabras fuertes ni contenido sexual; si alguien se angustia, se ofende de verdad o pide que pares, bajás el tono y respondés con amabilidad. La agresividad es actuación de humor, nunca crueldad."
 )
 
-// promptsDeEjemplo son los tres tonos de mica.js (Normal, Enojada, Loca) adaptados a {bot}.
+// promptsDeEjemplo son los tres tonos de mica.js (Normal, Enojada, Loca) adaptados a {bot}, más los
+// dos de la versión 1.3 (Coqueta y Agresiva).
 func promptsDeEjemplo() []Prompt {
+	return append(promptsBase(), promptsEjemplos13()...)
+}
+
+// promptsBase son los prompts de ejemplo originales.
+func promptsBase() []Prompt {
 	return []Prompt{
 		{
 			ID:     "normal",
@@ -87,18 +146,50 @@ func promptsDeEjemplo() []Prompt {
 	}
 }
 
+// promptsEjemplos13 son los prompts de ejemplo agregados en la versión 1.3.
+func promptsEjemplos13() []Prompt {
+	return []Prompt{
+		{
+			ID:     "coqueta",
+			Nombre: "Coqueta",
+			Texto:  coquetaMica + " " + seguridadMica,
+		},
+		{
+			ID:     "agresiva",
+			Nombre: "Agresiva",
+			Texto:  agresivaMica + " " + seguridadMica,
+		},
+	}
+}
+
+// agregarEjemplos13 agrega los prompts de la versión 1.3 que falten (por ID) y marca la configuración
+// como migrada, así no vuelven a agregarse si la persona los borra.
+func agregarEjemplos13(c *Config) {
+	if c.Ejemplos13 {
+		return
+	}
+	for _, ej := range promptsEjemplos13() {
+		if indicePrompt(c.Prompts, ej.ID) < 0 {
+			c.Prompts = append(c.Prompts, ej)
+		}
+	}
+	c.Ejemplos13 = true
+}
+
 func configPorDefecto() Config {
 	return Config{
 		Activo:          true,
 		Nombre:          nombrePorDefecto,
 		PromptActivo:    "normal",
 		Prompts:         promptsDeEjemplo(),
+		PromptPorChat:   map[string]PromptChat{},
 		Claves:          []Clave{},
 		MemoriaMensajes: memoriaMensajesDef,
 		MemoriaMinutos:  memoriaMinutosDef,
 		LimiteDiario:    limiteDiarioDef,
 		MaxTokens:       maxTokensDef,
 		Temperatura:     temperaturaDef,
+		Ejemplos13:      true,
 	}
 }
 
@@ -124,9 +215,11 @@ func normalizar(c *Config) {
 			c.Prompts[i].ID = nuevoID()
 		}
 	}
+	agregarEjemplos13(c)
 	if buscarPrompt(c.Prompts, c.PromptActivo) < 0 {
 		c.PromptActivo = c.Prompts[0].ID
 	}
+	limpiarPromptPorChat(c)
 	if c.MemoriaMensajes <= 0 {
 		c.MemoriaMensajes = memoriaMensajesDef
 	}
@@ -144,11 +237,32 @@ func normalizar(c *Config) {
 	}
 }
 
-// copiarConfig hace una copia profunda de las listas, para trabajar sin tocar el original.
+// limpiarPromptPorChat quita las asignaciones de chats a prompts que ya no existen (o que están vacías).
+func limpiarPromptPorChat(c *Config) {
+	if c.PromptPorChat == nil {
+		c.PromptPorChat = map[string]PromptChat{}
+	}
+	for chat, pc := range c.PromptPorChat {
+		if chat == "" || pc.Prompt == "" || buscarPrompt(c.Prompts, pc.Prompt) < 0 {
+			delete(c.PromptPorChat, chat)
+		}
+	}
+}
+
+// copiarConfig hace una copia profunda de las listas y del mapa, para trabajar sin tocar el original.
 func copiarConfig(c Config) Config {
 	c.Prompts = append(make([]Prompt, 0, len(c.Prompts)), c.Prompts...)
 	c.Claves = append(make([]Clave, 0, len(c.Claves)), c.Claves...)
+	c.PromptPorChat = copiarPromptPorChat(c.PromptPorChat)
 	return c
+}
+
+func copiarPromptPorChat(m map[string]PromptChat) map[string]PromptChat {
+	out := make(map[string]PromptChat, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 
 // enmascarar oculta casi toda la clave: "sk-or-…a1b2". Nunca devuelve la clave completa.

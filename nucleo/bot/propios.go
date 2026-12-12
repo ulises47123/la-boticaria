@@ -52,14 +52,15 @@ func (b *Bot) ejecutarPropio(e *events.Message, contenido *waE2E.Message, texto,
 	}
 
 	inicio := time.Now()
+	r, ok := b.propios.Resolver(p)
+	if !ok {
+		// Sin comando propio no hay nada que responder: ni reacción ni mensaje.
+		return
+	}
+	// La reacción (✅ o ❌, sin ⏳) solo existe cuando hay un comando que ejecutar.
 	var rx *reaccion
 	if conPrefijo {
 		rx = b.iniciarReaccionCon(e, false)
-	}
-	r, ok := b.propios.Resolver(p)
-	if !ok {
-		rx.terminar(true)
-		return
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), tiempoEnvio)
 	defer cancelar()

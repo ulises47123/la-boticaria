@@ -51,23 +51,25 @@ type Descargador struct {
 
 // Limites son los topes de minutos y megas, iguales a la sección "descargas" de config-por-defecto.json.
 type Limites struct {
-	MinutosMusica       int
-	MinutosVideo        int
-	MinutosEnlace       int
-	MegasAudioMax       int
-	MegasVideoMax       int
-	MegasDocumentoDesde int // el audio que pese más de esto se manda como documento
+	MinutosMusica          int
+	MinutosVideo           int
+	MinutosEnlace          int
+	MegasAudioMax          int
+	MegasVideoMax          int // el video que pese más de esto se comprime; si no entra, va como documento
+	MegasDocumentoVideoMax int // tope del video como documento (el envío carga el archivo entero en el celular)
+	MegasDocumentoDesde    int // el audio que pese más de esto se manda como documento
 }
 
 // LimitesPorDefecto devuelve los límites de la versión de PC.
 func LimitesPorDefecto() Limites {
 	return Limites{
-		MinutosMusica:       30,
-		MinutosVideo:        10,
-		MinutosEnlace:       20,
-		MegasAudioMax:       100,
-		MegasVideoMax:       90,
-		MegasDocumentoDesde: 16,
+		MinutosMusica:          30,
+		MinutosVideo:           10,
+		MinutosEnlace:          20,
+		MegasAudioMax:          100,
+		MegasVideoMax:          64,
+		MegasDocumentoVideoMax: 100,
+		MegasDocumentoDesde:    16,
 	}
 }
 
@@ -112,7 +114,7 @@ func (d *Descargador) Buscar(ctx context.Context, consulta string, avance Avance
 	minutos := minutosMusica(lim)
 	var c *Cancion
 	err = d.ejecutar(ctx, avance, func(ctx context.Context, dir string, em *emisor) error {
-		r, err := d.bajar(ctx, dir, modoBuscar, objetivo, minutos, lim.MegasAudioMax, em)
+		r, err := d.bajar(ctx, dir, modoBuscar, objetivo, minutos, lim.MegasAudioMax, 0, em)
 		if err != nil {
 			return err
 		}
@@ -164,31 +166,16 @@ func (d *Descargador) VideoYoutube(ctx context.Context, consulta string, avance 
 	return v, nil
 }
 
-// Enlace baja el video de una página (Instagram, TikTok, Facebook, etc.). Un enlace de TikTok usa gallery-dl si
-// está configurado (video, o fotos con música armadas en un video) y cae a yt-dlp si gallery-dl falla.
+// Enlace baja el video de una página para /circular. Usa Contenido; si la página no tiene video, no sirve.
 func (d *Descargador) Enlace(ctx context.Context, url string, avance Avance) (*Video, error) {
-	if err := d.validar(); err != nil {
-		return nil, publico(err)
-	}
-	if esTikTok(url) && len(d.GalleryDL) > 0 && d.GalleryDL[0] != "" {
-		v, errGallery := d.enlaceTikTok(ctx, url, avance)
-		if errGallery == nil {
-			return v, nil
-		}
-		if ctx.Err() != nil {
-			return nil, publico(errGallery)
-		}
-		v, errYtdlp := d.video(ctx, url, modoEnlace, avance)
-		if errYtdlp == nil {
-			return v, nil
-		}
-		return nil, masEspecifico(errGallery, errYtdlp)
-	}
-	v, err := d.video(ctx, url, modoEnlace, avance)
+	r, err := d.Contenido(ctx, url, avance)
 	if err != nil {
-		return nil, publico(err)
+		return nil, err
 	}
-	return v, nil
+	if r.Video == nil {
+		return nil, ErrorUsuario{Texto: "Ese enlace tiene fotos, no un video."}
+	}
+	return r.Video, nil
 }
 
 // video es el flujo común de VideoYoutube y Enlace.
@@ -202,12 +189,9 @@ func (d *Descargador) video(ctx context.Context, texto string, m modo, avance Av
 	}
 	lim := d.limites()
 	minutos := lim.MinutosVideo
-	if m == modoEnlace {
-		minutos = lim.MinutosEnlace
-	}
 	var v *Video
 	err = d.ejecutar(ctx, avance, func(ctx context.Context, dir string, em *emisor) error {
-		r, err := d.bajar(ctx, dir, m, objetivo, minutos, lim.MegasVideoMax, em)
+		r, err := d.bajar(ctx, dir, m, objetivo, minutos, lim.MegasVideoMax, 0, em)
 		if err != nil {
 			return err
 		}
@@ -273,6 +257,9 @@ func (d *Descargador) limites() Limites {
 	if l.MegasVideoMax <= 0 {
 		l.MegasVideoMax = def.MegasVideoMax
 	}
+	if l.MegasDocumentoVideoMax <= 0 {
+		l.MegasDocumentoVideoMax = def.MegasDocumentoVideoMax
+	}
 	if l.MegasDocumentoDesde <= 0 {
 		l.MegasDocumentoDesde = def.MegasDocumentoDesde
 	}
@@ -332,12 +319,12 @@ func errCancelada() error { return ErrorUsuario{Texto: "Descarga cancelada."} }
 
 // bajar corre yt-dlp para un modo y valida lo que devolvió (duración, errores, búsqueda sin resultados).
 // El resultado son los datos de la línea FIN (título, artista, portada, ruta del archivo bajado).
-func (d *Descargador) bajar(ctx context.Context, dir string, m modo, objetivo string, minutos, megas int, em *emisor) (infoFin, error) {
+func (d *Descargador) bajar(ctx context.Context, dir string, m modo, objetivo string, minutos, megas, preferidos int, em *emisor) (infoFin, error) {
 	esBusqueda := strings.HasPrefix(objetivo, "ytsearch")
 	if esBusqueda {
 		em.etapa(EtapaBuscando, 0)
 	}
-	args := argumentosYtdlp(m, objetivo, dir, minutos, megas, d.FFmpeg, d.JSRuntime)
+	args := argumentosYtdlp(m, objetivo, dir, minutos, megas, preferidos, d.FFmpeg, d.JSRuntime)
 	res, err := d.correrYtdlp(ctx, args, em)
 	if err != nil {
 		return infoFin{}, err
@@ -363,7 +350,7 @@ func (d *Descargador) bajar(ctx context.Context, dir string, m modo, objetivo st
 	info := parsearFin(res.fin, m == modoBuscar)
 	// segundo control, por si la página no informaba la duración antes de descargar
 	if info.segundos > minutos*60 {
-		return infoFin{}, ErrorUsuario{Texto: limiteTexto(m, minutos)}
+		return infoFin{}, errDefinitivo{ErrorUsuario{Texto: limiteTexto(m, minutos)}}
 	}
 	return info, nil
 }

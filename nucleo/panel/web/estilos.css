@@ -366,6 +366,14 @@ section.error-caja p { color: var(--texto); font-weight: 600; margin: 0 0 4px; }
 .cmd-propio .clave-cab .desc { color: var(--cian); }
 .chip-solo { display: inline-block; }
 
+/* casillas con texto (respaldo completo): toda la fila es el área de toque */
+.casilla-fila { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 8px 0; cursor: pointer; }
+.casilla-fila input[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--acento); }
+.casilla-fila .cuerpo { display: block; flex: 1; min-width: 0; }
+.casilla-fila .nombre { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.casilla-fila .desc { display: block; color: var(--suave); font-size: 14px; overflow-wrap: anywhere; }
+.casilla-fila input:focus-visible { outline: 3px solid var(--cian); outline-offset: 2px; }
+
 /* ---------- archivos (selector del sistema) ---------- */
 input[type=file] {
   width: 100%; min-height: 48px; padding: 8px; margin-top: 4px;
@@ -484,3 +492,11 @@ dialog.dialogo .botones > .boton { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Mis notas (RAG): lista de fuentes, fragmentos encontrados y chats con base */
+.rag-lista { display: grid; gap: 8px; }
+.rag-hallazgo {
+  padding: 8px 10px; border-radius: 10px; background: var(--tarjeta-alta);
+  border: 1px solid var(--borde); overflow-wrap: anywhere;
+}
+.rag-hallazgo .fuente { font-size: 13px; color: var(--suave); margin-bottom: 2px; }

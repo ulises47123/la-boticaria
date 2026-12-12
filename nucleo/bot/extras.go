@@ -272,7 +272,7 @@ func PalabrasReservadas() []string {
 	out := []string{"s", "sticker", "stiker", "stickers", "sa", "stickeraudio", "sticker-audio", "con-sonido",
 		"imagen", "toimg", "toimage", "circular", "círculo", "circulo", "ptv", "buscar", "play", "musica", "música",
 		"yt-m", "youtube-m", "ytm", "yt", "youtube", "ins", "insta", "instagram", "ig", "tiktok", "tt", "descargar",
-		"bot", "boton", "botoff", "mica", "on", "off", "ayuda", "help", "menu", "comandos"}
+		"bot", "boton", "botoff", "mica", "on", "off", "ayuda", "help", "menu", "comandos", "nota"}
 	for _, c := range ListaComandos {
 		out = append(out, c.ID)
 	}

@@ -4,8 +4,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"go.mau.fi/whatsmeow/types"
 
 	"laboticaria/nucleo/ia"
 )
@@ -23,17 +26,25 @@ const (
 
 // vistaIA es lo que devuelve GET /ia. Los nombres de campo son los que usa panel.js.
 type vistaIA struct {
-	Activo          bool             `json:"activo"`
-	Nombre          string           `json:"nombre"`
-	PromptActivo    string           `json:"prompt_activo"`
-	MemoriaMensajes int              `json:"memoria_mensajes"`
-	MemoriaMinutos  int              `json:"memoria_minutos"`
-	LimiteDiario    int              `json:"limite_diario"`
-	MaxTokens       int              `json:"max_tokens"`
-	Temperatura     float64          `json:"temperatura"`
-	Prompts         []vistaPrompt    `json:"prompts"`
-	Claves          []vistaClave     `json:"claves"`
-	Proveedores     []vistaProveedor `json:"proveedores"`
+	Activo          bool              `json:"activo"`
+	Nombre          string            `json:"nombre"`
+	PromptActivo    string            `json:"prompt_activo"`
+	MemoriaMensajes int               `json:"memoria_mensajes"`
+	MemoriaMinutos  int               `json:"memoria_minutos"`
+	LimiteDiario    int               `json:"limite_diario"`
+	MaxTokens       int               `json:"max_tokens"`
+	Temperatura     float64           `json:"temperatura"`
+	Prompts         []vistaPrompt     `json:"prompts"`
+	PromptPorChat   []vistaChatPrompt `json:"prompt_por_chat"`
+	Claves          []vistaClave      `json:"claves"`
+	Proveedores     []vistaProveedor  `json:"proveedores"`
+}
+
+// vistaChatPrompt es un chat con prompt propio. Nombre puede ir vacío (el panel muestra el JID).
+type vistaChatPrompt struct {
+	Chat   string `json:"chat"`
+	Nombre string `json:"nombre"`
+	Prompt string `json:"prompt"` // id del prompt
 }
 
 type vistaClave struct {
@@ -83,11 +94,15 @@ func vistaDeIA(c ia.Config) vistaIA {
 		Activo: c.Activo, Nombre: c.Nombre, PromptActivo: c.PromptActivo,
 		MemoriaMensajes: c.MemoriaMensajes, MemoriaMinutos: c.MemoriaMinutos,
 		LimiteDiario: c.LimiteDiario, MaxTokens: c.MaxTokens, Temperatura: c.Temperatura,
-		Prompts: []vistaPrompt{}, Claves: []vistaClave{}, Proveedores: []vistaProveedor{},
+		Prompts: []vistaPrompt{}, PromptPorChat: []vistaChatPrompt{}, Claves: []vistaClave{}, Proveedores: []vistaProveedor{},
 	}
 	for _, p := range c.Prompts {
 		v.Prompts = append(v.Prompts, vistaDePrompt(p))
 	}
+	for chat, pc := range c.PromptPorChat {
+		v.PromptPorChat = append(v.PromptPorChat, vistaChatPrompt{Chat: chat, Nombre: pc.Nombre, Prompt: pc.Prompt})
+	}
+	sort.Slice(v.PromptPorChat, func(i, j int) bool { return v.PromptPorChat[i].Chat < v.PromptPorChat[j].Chat })
 	for _, cl := range c.Claves {
 		v.Claves = append(v.Claves, vistaDeClave(cl))
 	}
@@ -335,6 +350,33 @@ func (s *servidor) rutasIA() {
 		escribirJSON(w, http.StatusOK, map[string]any{"modelos": modelos})
 	}))
 
+	// PUT /ia/prompt-chat  body {chat, prompt}: asigna el prompt a ese chat; prompt vacío lo quita.
+	// Responde la vista completa de IA.
+	mux.HandleFunc("PUT /ia/prompt-chat", s.sinIA(func(w http.ResponseWriter, r *http.Request) {
+		var c struct {
+			Chat   string `json:"chat"`
+			Prompt string `json:"prompt"`
+		}
+		if !leerJSON(w, r, 4<<10, &c) {
+			return
+		}
+		jid, err := types.ParseJID(strings.TrimSpace(c.Chat))
+		if err != nil || jid.User == "" || jid.Server == "" {
+			escribirError(w, http.StatusBadRequest, "El chat no es válido.")
+			return
+		}
+		prompt := strings.TrimSpace(c.Prompt)
+		if prompt != "" && !s.existePrompt(prompt) {
+			escribirError(w, http.StatusBadRequest, "No encontré ese prompt.")
+			return
+		}
+		if err := s.ia.AsignarPromptChat(jid.ToNonAD().String(), prompt, ""); err != nil {
+			errorIA(w, err)
+			return
+		}
+		escribirJSON(w, http.StatusOK, vistaDeIA(s.ia.Config()))
+	}))
+
 	// POST /ia/prompts  body {nombre, texto}
 	mux.HandleFunc("POST /ia/prompts", s.sinIA(func(w http.ResponseWriter, r *http.Request) {
 		var c struct {
@@ -427,7 +469,7 @@ func (s *servidor) rutasIA() {
 			escribirError(w, http.StatusBadRequest, "El mensaje puede tener hasta 400 caracteres.")
 			return
 		}
-		respuesta, err := s.ia.Responder(r.Context(), usuarioPanel, nombrePanel, texto)
+		respuesta, err := s.ia.Responder(r.Context(), "", usuarioPanel, nombrePanel, texto)
 		if err != nil {
 			var propio ia.ErrorUsuario
 			if errors.As(err, &propio) {

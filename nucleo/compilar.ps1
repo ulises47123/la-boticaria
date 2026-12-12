@@ -1,4 +1,4 @@
-# Compila el núcleo para Windows y Android arm64 (versión 1.2.0).
+# Compila el núcleo para Windows y Android arm64 (versión 1.3.0).
 # Uso: powershell -ExecutionPolicy Bypass -File compilar.ps1
 # La salida de Windows va a build\nucleo-nuevo.exe: build\nucleo.exe puede estar en uso.
 # Android arm de 32 bits queda pendiente.
@@ -8,7 +8,7 @@ Set-Location -LiteralPath $PSScriptRoot
 $go   = 'C:\Users\Usuario\tools\go\bin\go.exe'
 $ndk  = 'C:\Users\Usuario\Android\sdk\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin'
 $ccA64 = Join-Path $ndk 'aarch64-linux-android24-clang.cmd'
-$version = '1.2.0'
+$version = '1.3.0'
 $flagsLd = "-s -w -X main.versionApp=$version"
 
 New-Item -ItemType Directory -Force -Path 'build\android\arm64-v8a' | Out-Null

@@ -33,7 +33,7 @@ var fijosAyuda = []fijoAyuda{
 	{id: "buscar", nombre: "buscar", alias: []string{"play"}, descripcion: "Busca una canción y la manda como audio."},
 	{id: "youtube", nombre: "youtube", alias: []string{"yt"}, descripcion: "Baja un video de YouTube, por nombre o enlace."},
 	{id: "youtube-m", nombre: "youtube-m", alias: []string{"ytm"}, descripcion: "Baja el audio de YouTube como mp3."},
-	{id: "ins", nombre: "ins", alias: []string{"tiktok", "ig"}, descripcion: "Baja el video de Instagram, TikTok u otra página."},
+	{id: "ins", nombre: "ins", alias: []string{"tiktok", "ig"}, descripcion: "Baja el video o las fotos de Instagram, TikTok u otra página. Con s, las fotos van como sticker."},
 	{id: "ayuda", nombre: "ayuda", alias: []string{"help", "menu", "comandos"}, descripcion: "Muestra esta lista. Con el nombre de una categoría, solo esa."},
 }
 
@@ -61,6 +61,12 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 		out = append(out,
 			ayuda.Comando{Nombre: "bot on", Alias: []string{"boton"}, Descripcion: "Enciende el bot: vuelve a responder.", Categoria: "basicos"},
 			ayuda.Comando{Nombre: "bot off", Alias: []string{"botoff"}, Descripcion: "Apaga el bot: no responde a nadie hasta que lo prendas.", Categoria: "basicos"})
+	}
+	if admin && b.notasActivas() {
+		nombre := strings.ToLower(b.nombreBot())
+		out = append(out,
+			ayuda.Comando{Nombre: "nota", Descripcion: "Agrega una nota a la base de notas de este chat (solo vos).", Uso: "<texto>", Categoria: "avanzadas"},
+			ayuda.Comando{Nombre: nombre + " base", Descripcion: "Muestra o asigna la base de notas de este chat.", Uso: "<nombre>", Categoria: "avanzadas"})
 	}
 	if b.juegos != nil {
 		for _, info := range juegos.Lista() {

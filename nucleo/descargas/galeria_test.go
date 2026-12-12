@@ -186,13 +186,16 @@ func TestMensajesDeError(t *testing.T) {
 	}
 }
 
-// TestEnlaceTikTokCaeAYtdlpYDevuelveTextoPropio: gallery-dl y yt-dlp fallan con 403; la persona ve el texto
-// de TikTok y el 403 queda en Detalle.
-func TestEnlaceTikTokCaeAYtdlpYDevuelveTextoPropio(t *testing.T) {
+// TestTikTokGalleryYYtdlpFallanConTextoPropio: gallery-dl y yt-dlp fallan con 403; la persona ve el texto
+// de TikTok y el 403 queda en Detalle. Se arma la cadena sin la vista previa para no tocar la red.
+func TestTikTokGalleryYYtdlpFallanConTextoPropio(t *testing.T) {
 	d := descargadorFalso(t, "bloqueo")
 	d.Entorno = append(d.Entorno, "DESCARGAS_AYUDA_GDL=fallar")
 	d.GalleryDL = []string{os.Args[0], "-test.run=^TestAyudaGalleryDl$", "--"}
-	_, err := d.Enlace(context.Background(), "https://vt.tiktok.com/ZSswDpBPP/", nil)
+	enlace := "https://vt.tiktok.com/ZSswDpBPP/"
+	lim := d.limites()
+	planes := []plan{d.planGalleryDl(enlace, lim), d.planYtdlp(enlace, lim)}
+	_, err := d.cadena(context.Background(), t.TempDir(), nil, planes, []string{enlace})
 	var eu ErrorUsuario
 	if !errors.As(err, &eu) {
 		t.Fatalf("se esperaba ErrorUsuario, llegó %T: %v", err, err)
@@ -213,9 +216,13 @@ func TestIntegracionTikTokGallery(t *testing.T) {
 		t.Skip("faltan GALLERYDL_PRUEBA, FFMPEG_PRUEBA o TIKTOK_PRUEBA: se salta la prueba real")
 	}
 	d := &Descargador{GalleryDL: []string{gdl}, FFmpeg: ffmpeg, Temp: t.TempDir()}
-	v, err := d.enlaceTikTok(context.Background(), enlace, nil)
+	r, err := d.planGalleryDl(enlace, d.limites()).correr(context.Background(), t.TempDir(), nil)
 	if err != nil {
-		t.Fatalf("enlaceTikTok: %v", err)
+		t.Fatalf("gallery-dl: %v", err)
+	}
+	v := r.Video
+	if v == nil {
+		t.Fatalf("no llegó video: %d fotos", len(r.Fotos))
 	}
 	if len(v.MP4) == 0 || v.Segundos <= 0 {
 		t.Fatalf("video vacío: %d bytes, %d s", len(v.MP4), v.Segundos)

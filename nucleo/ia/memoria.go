@@ -72,3 +72,11 @@ func recortar(h []mensaje, max int) []mensaje {
 	}
 	return append([]mensaje(nil), h[len(h)-max:]...)
 }
+
+// claveMemoriaNotas es la clave de la memoria de charla con notas de un usuario en un chat. Lleva un separador
+// que no puede aparecer en un JID, así no choca con la memoria general de nadie.
+func claveMemoriaNotas(usuarioID, chatID string) string {
+	return prefijoMemoriaNotas(usuarioID) + chatID
+}
+
+func prefijoMemoriaNotas(usuarioID string) string { return usuarioID + "\x00notas\x00" }

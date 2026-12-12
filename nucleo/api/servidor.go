@@ -24,6 +24,7 @@ import (
 	"laboticaria/nucleo/juegos"
 	"laboticaria/nucleo/panel"
 	"laboticaria/nucleo/propios"
+	"laboticaria/nucleo/respaldo"
 	"laboticaria/nucleo/wa"
 )
 
@@ -57,24 +58,32 @@ type Opciones struct {
 	Juegos  *juegos.Motor
 	// Ayuda es la configuración de .ayuda (ayuda.json). Nil = las rutas /ayuda responden 503.
 	Ayuda *ayuda.Almacen
+	// Notas es "Mis notas" (RAG). Nil = las rutas /rag responden 503.
+	Notas Notas
+	// Carpeta es la carpeta de datos (la de config.json y los paquetes). El respaldo guarda ahí sus
+	// temporales, así que tiene que estar en el mismo disco que la biblioteca de propios.
+	Carpeta string
 }
 
 // servidor agrupa lo que necesitan los manejadores.
 type servidor struct {
-	cliente *wa.Cliente
-	bot     *bot.Bot
-	opc     Opciones
-	clave   string
-	mux     *http.ServeMux
-	ia      *ia.Motor
-	propios *propios.Almacen
-	juegos  *juegos.Motor
-	ayuda   *ayuda.Almacen
+	cliente  *wa.Cliente
+	bot      *bot.Bot
+	opc      Opciones
+	clave    string
+	mux      *http.ServeMux
+	ia       *ia.Motor
+	propios  *propios.Almacen
+	juegos   *juegos.Motor
+	ayuda    *ayuda.Almacen
+	notas    Notas
+	respaldo *respaldo.Servicio
 }
 
 // NuevoServidor devuelve el manejador HTTP con los endpoints del núcleo.
 func NuevoServidor(cliente *wa.Cliente, b *bot.Bot, opc Opciones) http.Handler {
-	s := &servidor{cliente: cliente, bot: b, opc: opc, clave: opc.Clave, mux: http.NewServeMux(), ia: opc.IA, propios: opc.Propios, juegos: opc.Juegos, ayuda: opc.Ayuda}
+	s := &servidor{cliente: cliente, bot: b, opc: opc, clave: opc.Clave, mux: http.NewServeMux(), ia: opc.IA, propios: opc.Propios, juegos: opc.Juegos, ayuda: opc.Ayuda, notas: opc.Notas}
+	s.respaldo = s.construirRespaldo()
 	s.rutas()
 	return s
 }
@@ -107,6 +116,8 @@ func (s *servidor) rutas() {
 	s.rutasPropios()
 	s.rutasJuegos()
 	s.rutasAyuda()
+	s.rutasRespaldo()
+	s.rutasRAG()
 
 	// GET /: redirige al panel.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

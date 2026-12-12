@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.DocumentsContract;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,10 +33,13 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
@@ -53,9 +57,17 @@ public class PrincipalActivity extends Activity {
     private static final long MS_SIN_RESPUESTA_AVISO = 60_000L;
     /** Código del pedido al selector de archivos (el <input type="file"> del panel). */
     private static final int CODIGO_SELECTOR = 42;
+    /** Código del pedido «Guardar como» para un archivo del motor (Botica.guardarDelMotor). */
+    private static final int CODIGO_GUARDAR = 43;
+    /** Rutas del motor que se pueden guardar con «Guardar como». Cualquier otra se ignora. */
+    private static final String[] RUTAS_GUARDABLES = {"/respaldo/exportar", "/propios/exportar"};
 
     /** Lo que espera el WebView con la elección del selector de archivos (null = cancelado). */
     private ValueCallback<Uri[]> selectorPendiente;
+    /** Ruta del motor que se va a guardar mientras el usuario elige el destino (null = ninguna). */
+    private String rutaParaGuardar;
+    /** Hay una descarga del motor en curso (se escribe el archivo en segundo plano). */
+    private boolean guardandoDelMotor;
 
     private FrameLayout raiz;
     private LinearLayout pantallaCarga;
@@ -75,6 +87,8 @@ public class PrincipalActivity extends Activity {
     @Override
     protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
+        // Si Android recreó la Activity con «Guardar como» abierto, se recupera la ruta pedida
+        if (guardado != null) rutaParaGuardar = guardado.getString("rutaParaGuardar");
         construirPantalla();
 
         // Android 13+: sin este permiso el motor corre igual, pero la notificación fija no se ve.
@@ -91,9 +105,19 @@ public class PrincipalActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle estado) {
+        super.onSaveInstanceState(estado);
+        estado.putString("rutaParaGuardar", rutaParaGuardar);
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int codigo, int resultado, Intent datos) {
         super.onActivityResult(codigo, resultado, datos);
+        if (codigo == CODIGO_GUARDAR) {
+            resultadoGuardarDelMotor(resultado, datos);
+            return;
+        }
         if (codigo != CODIGO_SELECTOR) return;
         ValueCallback<Uri[]> espera = selectorPendiente;
         selectorPendiente = null;
@@ -113,6 +137,144 @@ public class PrincipalActivity extends Activity {
             }
         }
         espera.onReceiveValue(elegidos); // null: el usuario volvió atrás o no eligió nada
+    }
+
+    /** Abre «Guardar como» (hilo de la interfaz). Si ya hay una descarga o un pedido, no abre otro. */
+    private void abrirGuardarDelMotor(String ruta, String nombre) {
+        if (rutaParaGuardar != null || guardandoDelMotor) {
+            alGuardarDelMotor(false, "Ya hay un archivo guardándose. Esperá a que termine.");
+            return;
+        }
+        Intent pedido = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip")
+                .putExtra(Intent.EXTRA_TITLE, nombre);
+        rutaParaGuardar = ruta;
+        try {
+            startActivityForResult(pedido, CODIGO_GUARDAR);
+        } catch (ActivityNotFoundException e) {
+            rutaParaGuardar = null;
+            alGuardarDelMotor(false, "No encontré dónde guardar el archivo en este celular.");
+        }
+    }
+
+    /**
+     * Llega la elección de «Guardar como». Sin destino (cancelado) avisa sin mensaje; con destino baja
+     * la ruta del motor en un hilo propio y escribe el archivo ahí.
+     */
+    private void resultadoGuardarDelMotor(int resultado, Intent datos) {
+        final String ruta = rutaParaGuardar;
+        rutaParaGuardar = null;
+        final Uri destino = resultado == RESULT_OK && datos != null ? datos.getData() : null;
+        if (ruta == null || destino == null) {
+            alGuardarDelMotor(false, "");
+            return;
+        }
+        guardandoDelMotor = true;
+        new Thread(() -> {
+            String error = null;
+            try {
+                copiarDelMotor(ruta, destino);
+            } catch (ErrorDelMotor e) {
+                error = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                error = "Se cortó la conexión con la boticaria. Probá de nuevo.";
+            }
+            if (error != null) borrarDocumento(destino); // no dejar un archivo a medio escribir
+            final String fin = error;
+            runOnUiThread(() -> terminarGuardarDelMotor(fin));
+        }, "guardar-motor").start();
+    }
+
+    /** Baja ruta (con X-Clave) desde el motor y la escribe en destino. Lanza error si algo falla. */
+    private void copiarDelMotor(String ruta, Uri destino) throws IOException, ErrorDelMotor {
+        HttpURLConnection con = (HttpURLConnection) new URL(BASE + ruta).openConnection();
+        try {
+            con.setConnectTimeout(5000);
+            con.setReadTimeout(60000);
+            con.setUseCaches(false);
+            con.setRequestProperty("X-Clave", Ajustes.token(this));
+            int codigo = con.getResponseCode();
+            if (codigo != 200) throw new ErrorDelMotor(motivoHttp(con, codigo));
+            long total = con.getContentLengthLong();
+            long copiados = 0;
+            try (InputStream in = con.getInputStream();
+                 OutputStream out = getContentResolver().openOutputStream(destino, "wt")) {
+                if (out == null) throw new IOException("El destino no se puede abrir.");
+                byte[] bloque = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(bloque)) != -1) {
+                    out.write(bloque, 0, n);
+                    copiados += n;
+                }
+            }
+            if (total > 0 && copiados != total) throw new ErrorDelMotor("La copia se cortó. Probá de nuevo.");
+            if (copiados == 0) throw new ErrorDelMotor("La boticaria no devolvió datos. Probá de nuevo.");
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** El motor responde { "error": "..." } cuando falla: se muestra ese texto, o el código. */
+    private static String motivoHttp(HttpURLConnection con, int codigo) {
+        try (InputStream err = con.getErrorStream()) {
+            if (err != null) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] b = new byte[1024];
+                int n;
+                while (bos.size() < 16 * 1024 && (n = err.read(b)) != -1) bos.write(b, 0, n);
+                String error = new JSONObject(bos.toString("UTF-8")).optString("error", "");
+                if (!error.isEmpty()) return error;
+            }
+        } catch (IOException | JSONException e) {
+            // sin detalle legible: sale el código
+        }
+        return "La boticaria respondió con error " + codigo + ".";
+    }
+
+    /** Termina la descarga: avisa al panel (hilo de la interfaz). error == null: salió bien. */
+    private void terminarGuardarDelMotor(String error) {
+        guardandoDelMotor = false;
+        if (error == null) alGuardarDelMotor(true, "Archivo guardado.");
+        else alGuardarDelMotor(false, error);
+    }
+
+    /** Llama a window.alGuardarDelMotor(ok, mensaje) en el panel. Hilo de la interfaz. */
+    private void alGuardarDelMotor(boolean ok, String mensaje) {
+        if (web == null || isFinishing() || isDestroyed()) return;
+        web.evaluateJavascript("window.alGuardarDelMotor && window.alGuardarDelMotor(" + ok + ", "
+                + JSONObject.quote(mensaje) + ")", null);
+    }
+
+    /** Borra un documento que se creó en «Guardar como» y quedó a medias. Si no se puede, se deja. */
+    private void borrarDocumento(Uri documento) {
+        try {
+            DocumentsContract.deleteDocument(getContentResolver(), documento);
+        } catch (Exception e) {
+            // no se pudo borrar: queda el archivo vacío o incompleto en el destino elegido
+        }
+    }
+
+    /** Solo las rutas de respaldo y de comandos propios, sin «..», sin esquema ni caracteres de control. */
+    static boolean rutaGuardableValida(String ruta) {
+        if (ruta == null || ruta.contains("..") || ruta.contains("://")) return false;
+        for (char c : ruta.toCharArray()) {
+            if (c < 0x20 || c == 0x7f) return false;
+        }
+        for (String base : RUTAS_GUARDABLES) {
+            if (ruta.equals(base) || ruta.startsWith(base + "?")) return true;
+        }
+        return false;
+    }
+
+    /** Nombre seguro para «Guardar como»: solo letras, números, puntos, guiones y espacios; termina en .zip. */
+    static String nombreGuardable(String sugerido) {
+        String s = sugerido == null ? "" : sugerido.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+        s = s.replaceAll("^[. ]+", "");
+        if (s.length() > 80) s = s.substring(0, 80);
+        if (s.isEmpty()) s = "respaldo";
+        if (!s.toLowerCase(Locale.ROOT).endsWith(".zip")) s = s + ".zip";
+        return s;
     }
 
     /** Abre el selector de archivos del sistema para el <input type="file"> del panel. */
@@ -151,6 +313,7 @@ public class PrincipalActivity extends Activity {
                     String t = parte.trim().toLowerCase(Locale.ROOT);
                     if (t.startsWith(".")) {
                         String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(t.substring(1));
+                        if (mime == null && t.equals(".zip")) mime = "application/zip"; // por si el mapa del sistema no lo trae
                         if (mime != null && !tipos.contains(mime)) tipos.add(mime);
                     } else if (t.contains("/") && !tipos.contains(t)) {
                         tipos.add(t);
@@ -468,6 +631,13 @@ public class PrincipalActivity extends Activity {
         }
     }
 
+    /** Un error de la descarga del motor con el motivo en español, para mostrarlo tal cual. */
+    private static final class ErrorDelMotor extends Exception {
+        ErrorDelMotor(String mensaje) {
+            super(mensaje);
+        }
+    }
+
     /**
      * Lo único que el panel puede pedirle a la app. El token NO se expone: el motor lo recibe solo
      * desde Java.
@@ -486,6 +656,18 @@ public class PrincipalActivity extends Activity {
         @JavascriptInterface
         public void compartirRegistro() {
             runOnUiThread(PrincipalActivity.this::compartirRegistro);
+        }
+
+        /**
+         * Abre «Guardar como» y, si la persona elige destino, escribe ahí lo que devuelve el motor
+         * en ruta (solo /respaldo/exportar o /propios/exportar). Termina con window.alGuardarDelMotor.
+         * Llega en otro hilo: el Intent se lanza en el de la interfaz.
+         */
+        @JavascriptInterface
+        public void guardarDelMotor(String ruta, String nombreSugerido) {
+            if (!rutaGuardableValida(ruta)) return;
+            final String nombre = nombreGuardable(nombreSugerido);
+            runOnUiThread(() -> abrirGuardarDelMotor(ruta, nombre));
         }
 
         @JavascriptInterface

@@ -146,26 +146,9 @@ func (m *Motor) AjustesJSON() ([]byte, error) {
 // Si el JSON no es válido o algún valor se tendría que ignorar, devuelve error con los avisos y no
 // cambia nada. Si está bien, lo guarda en ajustes.json y lo aplica enseguida.
 func (m *Motor) PonerAjustesJSON(datos []byte) error {
-	if !json.Valid(datos) {
-		return fmt.Errorf("el JSON de ajustes no es válido")
-	}
-	tmp, err := os.CreateTemp(m.carpeta, "ajustes-candidato-*.json")
+	aj, err := analizarAjustesJSON(datos, m.carpeta)
 	if err != nil {
 		return err
-	}
-	nombre := tmp.Name()
-	defer os.Remove(nombre)
-	if _, err := tmp.Write(datos); err != nil {
-		tmp.Close()
-		return err
-	}
-	tmp.Close()
-	aj, avisos, err := cargarAjustes(nombre)
-	if err != nil {
-		return err
-	}
-	if len(avisos) > 0 {
-		return fmt.Errorf("valores no válidos: %s", strings.Join(avisos, "; "))
 	}
 	salida, err := formatoAjustes(aj)
 	if err != nil {
@@ -178,6 +161,41 @@ func (m *Motor) PonerAjustesJSON(datos []byte) error {
 	m.ajustes = aj
 	m.mu.Unlock()
 	return nil
+}
+
+// ValidarAjustesJSON dice si el JSON sirve como ajustes.json: tiene que ser JSON válido y ningún valor
+// puede tener que ignorarse. No cambia nada.
+func ValidarAjustesJSON(datos []byte) error {
+	_, err := analizarAjustesJSON(datos, "")
+	return err
+}
+
+// analizarAjustesJSON revisa un JSON de ajustes sin tocar los ajustes vigentes. Escribe el candidato en
+// un temporal dentro de dir ("" = la carpeta temporal del sistema). Si algún valor se tendría que
+// ignorar, devuelve error con los avisos.
+func analizarAjustesJSON(datos []byte, dir string) (Ajustes, error) {
+	if !json.Valid(datos) {
+		return Ajustes{}, fmt.Errorf("el JSON de ajustes no es válido")
+	}
+	tmp, err := os.CreateTemp(dir, "ajustes-candidato-*.json")
+	if err != nil {
+		return Ajustes{}, err
+	}
+	nombre := tmp.Name()
+	defer os.Remove(nombre)
+	if _, err := tmp.Write(datos); err != nil {
+		tmp.Close()
+		return Ajustes{}, err
+	}
+	tmp.Close()
+	aj, avisos, err := cargarAjustes(nombre)
+	if err != nil {
+		return Ajustes{}, err
+	}
+	if len(avisos) > 0 {
+		return Ajustes{}, fmt.Errorf("valores no válidos: %s", strings.Join(avisos, "; "))
+	}
+	return aj, nil
 }
 
 // cargarAjustes lee ajustes.json. Devuelve los ajustes y los avisos de lo que se ignoró.

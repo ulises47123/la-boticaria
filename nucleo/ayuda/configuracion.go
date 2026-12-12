@@ -129,6 +129,20 @@ func (a *Almacen) Config() Configuracion {
 	return clonar(a.cfg)
 }
 
+// Decodificar lee un ayuda.json ajeno (por ejemplo, de un respaldo): completa lo que el JSON no trae con
+// los valores por defecto, migra los estilos retirados y valida. No guarda nada.
+func Decodificar(datos []byte) (Configuracion, error) {
+	c := Predeterminada()
+	if err := json.Unmarshal(datos, &c); err != nil {
+		return Configuracion{}, fmt.Errorf("no es un JSON válido (%v)", err)
+	}
+	migrarEstilos(&c)
+	if err := Validar(c); err != nil {
+		return Configuracion{}, err
+	}
+	return c, nil
+}
+
 // Guardar valida y escribe la configuración. Si algo no es válido, devuelve el error (wrap de
 // ErrConfiguracion) y no cambia nada.
 func (a *Almacen) Guardar(c Configuracion) error {

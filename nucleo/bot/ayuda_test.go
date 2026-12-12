@@ -15,6 +15,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 
 	"laboticaria/nucleo/ayuda"
+	"laboticaria/nucleo/ia"
 	"laboticaria/nucleo/juegos"
 	"laboticaria/nucleo/propios"
 )
@@ -25,11 +26,18 @@ type iaFalsa struct {
 	activa bool
 }
 
-func (f iaFalsa) Responder(context.Context, string, string, string) (string, error) {
+func (f iaFalsa) Responder(context.Context, string, string, string, string) (string, error) {
 	return "respuesta de prueba", nil
 }
-func (f iaFalsa) Activo() bool   { return f.activa }
-func (f iaFalsa) Nombre() string { return f.nombre }
+func (f iaFalsa) ResponderPersonal(context.Context, string, string, string, string, []ia.Nota) (string, error) {
+	return "respuesta de prueba", nil
+}
+func (f iaFalsa) Activo() bool                                   { return f.activa }
+func (f iaFalsa) Nombre() string                                 { return f.nombre }
+func (f iaFalsa) Prompts() []ia.Prompt                           { return nil }
+func (f iaFalsa) PromptActivo() string                           { return "" }
+func (f iaFalsa) PromptDeChat(string) (string, bool)             { return "", false }
+func (f iaFalsa) AsignarPromptChat(string, string, string) error { return nil }
 
 // pngDeAyuda y gifDeAyuda son archivos válidos para subir a la biblioteca de propios.
 func pngDeAyuda(t *testing.T) []byte {

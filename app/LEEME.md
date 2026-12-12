@@ -1,9 +1,9 @@
-# la boticaria 1.2.0 (carcasa nativa)
+# la boticaria 1.3.0 (carcasa nativa)
 
 Carcasa Android en Java puro (sin AndroidX, Gradle ni Kotlin) que lanza el motor nativo
 `libnucleo.so` y muestra su panel web en un WebView.
 
-- `applicationId`: `ar.laboticaria.nativa` · versión en `VERSION` (1.2.0 / 120; es el único lugar)
+- `applicationId`: `ar.laboticaria.nativa` · versión en `VERSION` (1.3.0 / 130; es el único lugar)
 - minSdk 24, targetSdk 34. Dos APK: `arm64-v8a` y `armeabi-v7a` (32 bits)
 
 ## Estructura
@@ -116,13 +116,23 @@ El JSON de ejemplo mezcla la v2.1.0 vieja, un borrador, una prerelease y la 1.2.
 ## Subir archivos desde el panel
 
 El `<input type="file">` del panel abre el selector del sistema (`onShowFileChooser`): acepta los tipos
-del atributo `accept` (imágenes, GIF) y selección múltiple si el input la pide. Volver atrás cancela.
+del atributo `accept` (imágenes, GIF, `.zip` para importar respaldos) y selección múltiple si el input la pide.
+`.zip` se mapea a `application/zip` aunque el mapa del sistema no lo traiga. Volver atrás cancela.
 No pide permisos de almacenamiento.
 
 ## Puente JS `Botica`
 
 `version()`, `bateria()`, `compartirRegistro()`, `apagar()`, `encender()`, `buscarActualizacion()`,
-`versionDisponible()`. El token no se expone.
+`versionDisponible()`, `guardarDelMotor(ruta, nombreSugerido)`. El token no se expone.
+
+`guardarDelMotor` (respaldo completo y comandos propios): abre «Guardar como» (ACTION_CREATE_DOCUMENT,
+`application/zip`, nombre saneado y terminado en .zip). Si la persona elige destino, baja
+`http://127.0.0.1:8791<ruta>` con `X-Clave` en un hilo propio y escribe el zip con `openOutputStream(uri, "wt")`.
+`ruta` solo puede ser `/respaldo/exportar` o `/propios/exportar` (con `?...` opcional); sin `..`, sin `://`,
+sin caracteres de control. Cualquier otra se ignora. Si falla (HTTP o IOException) borra el documento a medio
+escribir. Al terminar llama `window.alGuardarDelMotor(ok, mensaje)` con `evaluateJavascript`: `ok=true` y
+«Archivo guardado.»; cancelado = `(false, "")`; error = `(false, motivo en español)`. Un solo guardado a la vez.
+El panel lo usa si existe; en un navegador de PC sigue la descarga normal.
 
 ## Pendiente de probar en el celular
 

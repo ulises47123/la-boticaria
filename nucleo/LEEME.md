@@ -25,6 +25,9 @@ Módulo: `laboticaria/nucleo`.
 - `ayuda/`: genera el mensaje de `.ayuda` (texto, banner de la biblioteca de propios y la lista de comandos
   que responden ahora). Configuración en `<datos>/ayuda/ayuda.json` (`ayuda/LEEME.md`). El comando está en
   `bot/ayuda.go`; las rutas `/ayuda` en `api/ayuda.go`.
+- `respaldo/`: respaldo completo de la configuración en un zip (bot, IA, `.ayuda`, juegos, economía y
+  comandos propios): exportar, analizar e importar en dos fases con deshacer (`respaldo/LEEME.md`,
+  `CONTRATO-1.3.md`). Las rutas están en `api/respaldo.go`.
 - `api/`: servidor HTTP de control (autenticación por clave, Host, ajustes, panel). Las rutas de
   propios y juegos están en `api/propios.go` y `api/juegos.go` (detalle en `CONTRATO-1.2.md`).
 - `panel/`: sirve los archivos de `panel/web` embebidos (`//go:embed`) en `/panel/`.
@@ -50,7 +53,7 @@ Módulo: `laboticaria/nucleo`.
 | `-android-nativas` | vacío | Carpeta de bibliotecas nativas de la app (modo Android). Si se pone, se prepara el entorno con `entorno.Preparar`. Los flags `-ffmpeg`, `-ytdlp`, `-js` y `-entorno` explícitos ganan a los de la preparación. |
 | `-android-base` | `<datos>\base` | Carpeta donde se descomprimen python y ffmpeg (`python\`, `ffmpeg\`, `tmp\`). |
 | `-clave` | vacío | Clave de acceso. Ver «Autenticación». Vacío = sin autenticación (modo PC). |
-| `-version-app` | `1.2.0` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
+| `-version-app` | `1.3.0` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
 
 En modo Android, `-temp` por defecto es `<android-base>\temp`.
 
@@ -75,7 +78,8 @@ Mismos nombres y alias que `comandos.js` de la versión de escritorio. Prefijos 
 | `/buscar <texto o enlace>` | `play`, `musica`, `música` | Carátula (sin pie), texto `*título*` y `_artista · m:ss_`, y después el mp3 como audio (como documento si pesa más de 16 MB). |
 | `/youtube-m <texto o enlace>` | `yt-m`, `ytm` | Igual que `/buscar` (usa `descargas.Buscar`). |
 | `/youtube <texto o enlace>` | `yt` | Video de YouTube con pie `*título*` y duración, y miniatura. |
-| `/ins <enlace>` | `insta`, `instagram`, `ig`, `tiktok`, `tt`, `descargar` | Video de cualquier página (`descargas.Enlace`). |
+| `/ins <enlace>` | `insta`, `instagram`, `ig`, `tiktok`, `tt`, `descargar` | Video o fotos de cualquier página (`descargas.Contenido`). Las fotos van en orden, con el pie en la primera. |
+| `/ins s <enlace>` | igual (también `/ins sticker <enlace>`) | Igual, pero todas las fotos como sticker. El video sigue como video. |
 | `/circular <enlace>` | | Baja el video (YouTube o página) y lo manda como circular. |
 
 - Progreso: un mensaje que se edita (`🔎 *Buscando…*`, `⬇️ *Descargando*: N%`, `⚙️ *Convirtiendo…*`,
@@ -89,6 +93,10 @@ Mismos nombres y alias que `comandos.js` de la versión de escritorio. Prefijos 
   si falla, cae a yt-dlp. Los videos de `/ins` (TikTok, Instagram, etc.) se reducen como en el escritorio:
   si el lado mayor pasa de 720 px o los fps de 30, se recodifican a 720 de lado máximo y 30 fps
   (libx264 main, yuv420p, veryfast, crf 24, AAC 128k, faststart). Los videos de YouTube no se reducen.
+- Fotos de `/ins`: hasta 10 (`descargas.FotosMaximas`); si hay más, al final va "Mandé 10 de N fotos.".
+  Con `ComoSticker` (transparencia o animada) o con `s` delante, se hacen sticker (animado si `Animada`);
+  si la conversión falla o no hay conversor, van como imagen. Un sticker no lleva pie: el título va como
+  texto aparte, justo después.
 
 ## Arranque y apagado
 
@@ -156,6 +164,8 @@ Mismos nombres y alias que `comandos.js` de la versión de escritorio. Prefijos 
 - `GET /propios`, `POST /propios/archivos?tipo=`, `GET|DELETE /propios/archivos/{id}`,
   `POST|PUT|DELETE /propios/comandos[/{id}]`, `GET /propios/exportar`, `POST /propios/importar`,
   `GET /juegos`, `PUT /juegos/ajustes`: ver `CONTRATO-1.2.md`.
+- `GET /respaldo/exportar?claves=0|1&economia=0|1` (zip), `POST /respaldo/analizar` y `POST /respaldo/importar`
+  (multipart: `archivo` y `partes`, ids separados por coma): respaldo completo, ver `CONTRATO-1.3.md`.
 - `GET /ayuda`, `PUT /ayuda`, `POST /ayuda/vista`, `GET /ayuda/vista.html`: configuración de `.ayuda`
   (`CONTRATO-1.2.md`, parte 3).
 
@@ -195,17 +205,17 @@ powershell -ExecutionPolicy Bypass -File compilar.ps1
 ```
 
 Produce `build\nucleo-nuevo.exe` (Windows) y `build\android\arm64-v8a\libnucleo.so` (Android
-arm64, sin cgo). La versión se fija con `-ldflags "-X main.versionApp=1.2.0"`. `build\nucleo.exe`
+arm64, sin cgo). La versión se fija con `-ldflags "-X main.versionApp=1.3.0"`. `build\nucleo.exe`
 no se sobrescribe desde el script: si se usa en otra prueba, hay que parar el proceso antes de
 copiar.
 
 El arm de 32 bits (`build\android\armeabi-v7a\libnucleo.so`) no está en el script; se compila a mano con
 `GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=<ndk>\...\armv7a-linux-androideabi24-clang.cmd`, con
-`-trimpath -ldflags "-s -w -X main.versionApp=1.2.0"`.
+`-trimpath -ldflags "-s -w -X main.versionApp=1.3.0"`.
 
 ## Cómo subir de versión
 
-La única fuente es `main.go`: `var versionApp = "1.2.0"`. De ahí sale todo:
+La única fuente es `main.go`: `var versionApp = "1.3.0"`. De ahí sale todo:
 - `GET /version` → `nucleo` (vía `api.Opciones.VersionNucleo`, que `main.go` llena con `versionApp`).
 - `GET /version` → `app` y `GET /estado` → `version` (el flag `-version-app`, que por defecto es `versionApp`).
 
@@ -287,3 +297,22 @@ EXIF del webp es el sha256 en base64 del mismo ogg que se sube.
 - Conversión de GIF a MP4 para la biblioteca: `medios.Herramientas.GifAMP4` (sin audio, ≤ 480 px, ≤ 15 s, yuv420p, H.264).
 
 Los campos nuevos están en `CONTRATO-1.2.md`.
+
+## Prompt por chat (`/mica modo`)
+
+Cada chat puede usar un prompt distinto del prompt en uso. Lo manejan el dueño de la cuenta y los
+administradores (`ajustes.administradores`); los demás reciben "Solo los administradores pueden cambiar el modo.".
+
+- `/mica modo` (o `.<nombre del asistente> modo`): dice qué prompt usa el chat y lista los prompts (nombre e id).
+- `/mica modo <nombre o id>`: asigna ese prompt a este chat. El nombre no distingue mayúsculas ni tildes.
+- `/mica modo normal` o `/mica modo general`: quita la asignación; el chat vuelve al prompt en uso.
+
+Ojo: si la pregunta empieza con la palabra `modo` (`/mica modo de vida`), se toma como comando.
+Si el prompt asignado se borra, el chat vuelve solo al prompt en uso.
+
+Datos en `ia.json`: `promptPorChat` (clave: JID del chat sin dispositivo; valor: `prompt` y `nombre` del chat).
+La API del panel tiene `GET /ia` (campo `prompt_por_chat`: `[{chat, nombre, prompt}]`) y
+`PUT /ia/prompt-chat` con `{chat, prompt}` (prompt vacío lo quita; 400 si el chat no es válido o el prompt no existe).
+
+Prompts de ejemplo nuevos: **Coqueta** (`coqueta`) y **Agresiva** (`agresiva`). Se agregan una sola vez
+(`ejemplos13` en `ia.json`): si la persona los borra, no vuelven.
