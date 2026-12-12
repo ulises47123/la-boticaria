@@ -6,10 +6,10 @@
 
 Bot de WhatsApp para Android. Responde a comandos en el chat (stickers, descargas, juegos, utilidades y más).
 
-## Descargar APK (v1.3.0)
+## Descargar APK (v1.3.1)
 
-- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.3.0-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.0/la-boticaria-nativa-1.3.0-arm64.apk)
-- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.3.0-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.0/la-boticaria-nativa-1.3.0-arm32.apk)
+- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.3.1-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.1/la-boticaria-nativa-1.3.1-arm64.apk)
+- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.3.1-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.1/la-boticaria-nativa-1.3.1-arm32.apk)
 
 Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las versiones: [Releases](https://github.com/ulises47123/la-boticaria/releases)
 
