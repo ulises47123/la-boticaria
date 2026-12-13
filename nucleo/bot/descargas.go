@@ -114,9 +114,16 @@ func (b *Bot) comandoDescarga(e *events.Message, cmd, resto string, rx *reaccion
 			return "uso", ""
 		}
 		return b.pedido(e, cmd, enlace, textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
+			ctx = b.contextoCuentaX(ctx, e)
 			r, err := b.descargas().Contenido(ctx, enlace, p.avance)
+			if descargas.VencioCuentaX(ctx) {
+				b.avisarSesionVencidaX()
+			}
 			if err != nil {
-				return err
+				return errorDescargaX(err)
+			}
+			if b.bloqueaSensible(e, r) {
+				return descargas.ErrorUsuario{Texto: textoSensibleGrupo}
 			}
 			return b.enviarContenido(ctx, e, p, r, forzar)
 		})
@@ -330,10 +337,14 @@ func (b *Bot) comandoCircularEnlace(e *events.Message, enlace string, rx *reacci
 		if esYoutube(enlace) {
 			v, err = b.descargas().VideoYoutube(ctx, enlace, p.avance)
 		} else {
+			ctx = b.contextoCuentaX(ctx, e)
 			v, err = b.descargas().Enlace(ctx, enlace, p.avance)
+			if descargas.VencioCuentaX(ctx) {
+				b.avisarSesionVencidaX()
+			}
 		}
 		if err != nil {
-			return err
+			return errorDescargaX(err)
 		}
 		conv, err := b.conversor()
 		if err != nil {

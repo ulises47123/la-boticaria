@@ -315,6 +315,10 @@ func normalizarConfig(c Config) (Config, error) {
 		errs = append(errs, err)
 	}
 	c.Permitidos = lista
+	if c.CuentaX.Quien == "" {
+		// sin ajustes de cuenta de X (config viejo o vacío): valores por defecto completos
+		c.CuentaX = CuentaXPorDefecto()
+	}
 	if c.Responder == "" {
 		c.Responder = responderPorMigracion(lista)
 	}

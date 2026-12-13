@@ -42,6 +42,7 @@ func esTikTok(texto string) bool {
 }
 
 // argsGalleryDl son los argumentos de gallery-dl para bajar una publicación a carpeta (mismos que galeria.js).
+// El enlace va al final: los argumentos extra (--cookies de X) se insertan antes con insertarAntesDe.
 func argsGalleryDl(carpeta, enlace string) []string {
 	return []string{
 		"-D", carpeta,
@@ -139,6 +140,7 @@ type descargaGallery struct {
 	videos   []string
 	imagenes []string
 	audio    string
+	sensible bool // sensitive / possibly_sensitive del JSON de metadatos
 }
 
 // leerGaleria clasifica los archivos de la carpeta y lee título y duración del primer JSON de metadatos.
@@ -162,6 +164,7 @@ func leerGaleria(dir string) (descargaGallery, error) {
 		case ext == ".json":
 			if g.titulo == "" && g.duracion == 0 {
 				g.titulo, g.duracion = leerMetaGallery(ruta)
+				g.sensible = leerSensibleGallery(ruta)
 			}
 		case extVideo[ext]:
 			g.videos = append(g.videos, ruta)
@@ -172,6 +175,22 @@ func leerGaleria(dir string) (descargaGallery, error) {
 		}
 	}
 	return g, nil
+}
+
+// leerSensibleGallery lee "sensitive" o "possibly_sensitive" del JSON de metadatos. Sin dato o sin poder leerlo, false.
+func leerSensibleGallery(ruta string) bool {
+	datos, err := os.ReadFile(ruta)
+	if err != nil {
+		return false
+	}
+	var meta struct {
+		Sensitive         bool `json:"sensitive"`
+		PossiblySensitive bool `json:"possibly_sensitive"`
+	}
+	if json.Unmarshal(datos, &meta) != nil {
+		return false
+	}
+	return meta.Sensitive || meta.PossiblySensitive
 }
 
 // leerMetaGallery lee "desc" (o "title") y "duration" del JSON de metadatos. Si no se puede leer, devuelve vacío.

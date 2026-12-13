@@ -24,5 +24,8 @@ type Resultado struct {
 	Video    *Video // video listo (H.264 + AAC, faststart); ComoDocumento si no entra como video
 	Fotos    []Foto // hasta FotosMaximas
 	Omitidas int    // fotos que no se mandaron por el tope
-	Plan     string // plan que funcionó: "gallery-dl", "yt-dlp", "vista previa" o "directo" (para el registro)
+	Plan     string // plan que funcionó: "gallery-dl", "yt-dlp", "vxtwitter", "vista previa" o "directo" (para el registro)
+	// Sensible: la publicación está marcada como sensible (possibly_sensitive de vxTwitter o sensitive de
+	// gallery-dl, si el JSON de metadatos lo trae). Sin dato, false.
+	Sensible bool
 }

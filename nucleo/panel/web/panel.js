@@ -8,7 +8,7 @@
  *     5c. Comandos propios: biblioteca de imágenes y GIF, comandos, exportar e importar
  *     5d. Mensaje de ayuda (.ayuda): ajustes, banner, textos, tipografías y vista previa en vivo
  *  6. IA: asistente, claves, prompts, memoria y límites, probar
- *  7. Más: ajustes avanzados, actualización, respaldo completo (exportar, analizar, importar), registro, versión, puente Android (window.Botica)
+ *  7. Más: ajustes avanzados, actualización, recordatorios, cuenta de X, respaldo completo (exportar, analizar, importar), registro, versión, puente Android (window.Botica)
  *  8. Navegación y arranque
  * Regla: el texto que viene del servidor se pone SIEMPRE con textContent (nunca innerHTML).
  * Sin sintaxis nueva (ni encadenamiento opcional ni coalescencia nula, ni \p{...}) para WebView de Android viejos.
@@ -2786,6 +2786,7 @@
         el('button', { type: 'button', class: 'boton', on: { click: () => mostrar('mas/avanzados') } }, 'Abrir ajustes avanzados')),
       tarjetaActualizacion(linea),
       tarjetaRecordatorios(),
+      tarjetaCuentaX(),
       tarjetaRespaldo(),
       tarjetaRegistro(),
       el('section', { class: 'tarjeta' },
@@ -3291,6 +3292,166 @@
       el('h2', {}, 'Herramientas de la app'),
       el('button', { type: 'button', class: 'boton', on: { click: () => llamar('bateria') } }, 'Optimización de batería'),
       el('button', { type: 'button', class: 'boton', on: { click: () => llamar('compartirRegistro') } }, 'Abrir carpeta de registro'));
+  }
+
+  // ---- 7d. Cuenta de X: sesión del navegador integrado, caché y ajustes (motor: /cuenta-x; app: window.Botica) ----
+
+  const CUENTA_X = { nodo: null };
+
+  // Lee el estado del motor (GET /cuenta-x) y de la app (Botica.estadoCuentaX, String JSON).
+  // Un 404 del motor significa motor viejo: no es un error, se muestra el aviso.
+  async function leerCuentaX() {
+    let motor = null;
+    let sinMotor = false;
+    try {
+      motor = await api('GET', '/cuenta-x');
+    } catch (e) {
+      if (e.status === 404) sinMotor = true; else throw e;
+    }
+    let app = null;
+    if (window.Botica && typeof window.Botica.estadoCuentaX === 'function') {
+      try {
+        const s = window.Botica.estadoCuentaX();
+        app = typeof s === 'string' ? JSON.parse(s) : s;
+      } catch (e) {
+        app = null;
+      }
+    }
+    return { motor: motor || {}, sinMotor: sinMotor, app: app || {} };
+  }
+
+  function tarjetaCuentaX() {
+    const nodo = el('div', { class: 'cuenta-x' }, cargando('Cargando cuenta de X…'));
+    CUENTA_X.nodo = nodo;
+    cargarCuentaX();
+    return el('section', { class: 'tarjeta' },
+      el('h2', {}, 'Cuenta de X'),
+      nodo);
+  }
+
+  async function cargarCuentaX() {
+    const nodo = CUENTA_X.nodo;
+    if (!nodo) return;
+    try {
+      pintarCuentaX(nodo, await leerCuentaX());
+    } catch (e) {
+      nodo.replaceChildren(errorCaja(e, cargarCuentaX));
+    }
+  }
+
+  // La app llama esto al volver de NavegadorX: si la tarjeta está en pantalla, se relee
+  window.alVolverCuentaX = function () {
+    const nodo = CUENTA_X.nodo;
+    if (nodo && document.body.contains(nodo)) cargarCuentaX();
+  };
+
+  function pintarCuentaX(nodo, d) {
+    const m = d.motor;
+    const a = d.app;
+    const sinMotor = d.sinMotor;
+    const hayApp = !!window.Botica;
+    const puede = (metodo) => !!(window.Botica && typeof window.Botica[metodo] === 'function');
+    const sesion = sinMotor ? !!a.sesion : !!m.sesion;
+    const vencida = !sinMotor && !!m.vencida;
+    const usuario = (!sinMotor && m.usuario) || a.usuario || '';
+    let estado = 'Sin sesión';
+    if (vencida) estado = 'La sesión venció';
+    else if (sesion) estado = usuario ? 'Sesión iniciada como @' + usuario : 'Sesión iniciada';
+
+    const ejecutar = (metodo, textoOk) => {
+      try {
+        const r = window.Botica[metodo]();
+        if (textoOk) aviso(textoOk);
+        return r;
+      } catch (e) {
+        aviso('No se pudo completar desde la app.', true);
+        return false;
+      }
+    };
+    const guardarMotor = async (cambios, textoOk) => {
+      const r = await api('POST', '/cuenta-x/ajustes', cambios);
+      if (r) d.motor = r;
+      aviso(textoOk);
+    };
+
+    const filas = [el('div', { class: 'nombre estado-cuenta-x', role: 'status' }, estado)];
+
+    if (sinMotor) {
+      filas.push(el('p', { class: 'error-form', role: 'status' }, 'Esta función necesita actualizar el motor.'));
+    }
+
+    if (!hayApp) {
+      filas.push(el('p', { class: 'ayuda' }, 'Para iniciar sesión, abrí el panel desde la app del celular.'));
+    }
+
+    if (hayApp) {
+      const botones = [];
+      const iniciar = sesion || vencida ? 'Volver a iniciar sesión' : 'Iniciar sesión en X';
+      if (puede('abrirNavegadorX')) {
+        botones.push(el('button', { type: 'button', class: sesion || vencida ? 'boton' : 'boton principal',
+          on: { click: () => ejecutar('abrirNavegadorX') } }, iniciar));
+      }
+      if (sesion || vencida) {
+        if (puede('cerrarSesionX')) {
+          botones.push(el('button', { type: 'button', class: 'boton peligro', on: { click: async () => {
+            const ok = await confirmar('¿Cerrar la sesión de X?',
+              'Se borra la sesión de X de la app. Cerrar acá no cierra la sesión en X: para eso, cerrala también desde X.',
+              'Cerrar sesión', true);
+            if (!ok) return;
+            const cerrada = ejecutar('cerrarSesionX');
+            if (cerrada === true) aviso('Sesión de X cerrada.');
+            else if (cerrada === false) aviso('No se pudo cerrar la sesión.', true);
+            await cargarCuentaX();
+          } } }, 'Cerrar sesión'));
+        }
+      }
+      if (puede('borrarCacheNavegador')) {
+        botones.push(el('button', { type: 'button', class: 'boton', on: { click: async () => {
+          ejecutar('borrarCacheNavegador', 'Caché de X borrada. La sesión sigue iniciada.');
+          await cargarCuentaX();
+        } } }, 'Borrar caché (ocupa ' + tamano(a.cache_bytes || 0) + ')'));
+      }
+      if (botones.length) filas.push(el('div', { class: 'botones' }, botones));
+    }
+
+    if (hayApp && puede('setAutoLimpieza')) {
+      filas.push(filaSwitch('Limpieza automática semanal',
+        'Borra la caché cada 7 días. La sesión se conserva.',
+        !!a.auto_limpieza,
+        async (v) => {
+          window.Botica.setAutoLimpieza(v);
+          aviso(v ? 'Limpieza automática: encendida.' : 'Limpieza automática: apagada.');
+        }));
+    }
+
+    if (!sinMotor) {
+      const quien = m.quien === 'todos' ? 'todos' : 'admins';
+      filas.push(el('div', { class: 'interruptor-fila fila-form' },
+        el('div', { class: 'cuerpo' },
+          el('div', { class: 'nombre' }, 'Usar la cuenta'),
+          el('div', { class: 'desc ayuda' }, 'Quién puede usar la sesión para bajar links de X. Los demás reciben el plan sin sesión.')),
+        segmentos([['admins', 'Dueño y admins'], ['todos', 'Todos']], quien, async (v) => {
+          try {
+            await guardarMotor({ quien: v }, 'Cuenta de X: la usan ' + (v === 'todos' ? 'todos.' : 'el dueño y los admins.'));
+          } catch (e) {
+            aviso(e.message, true);
+            await cargarCuentaX();
+          }
+        })));
+      filas.push(filaSwitch('Plan sin sesión (vxTwitter)',
+        'Sin sesión, los links de X se bajan por vxTwitter, un servicio de terceros.',
+        !!m.vxtwitter,
+        (v) => guardarMotor({ vxtwitter: v }, 'vxTwitter: ' + (v ? 'encendido.' : 'apagado.'))));
+      filas.push(filaSwitch('Contenido sensible en grupos',
+        'Apagado: en grupos no se manda contenido marcado como sensible.',
+        !!m.sensible_grupos,
+        (v) => guardarMotor({ sensible_grupos: v }, 'Contenido sensible en grupos: ' + (v ? 'permitido.' : 'no se manda.'))));
+    }
+
+    filas.push(el('p', { class: 'ayuda lista-sep' },
+      'Conviene usar una cuenta secundaria. La app no guarda tu contraseña. Cerrar sesión acá no cierra la sesión en X: para eso, cerrala también desde X.'));
+
+    nodo.replaceChildren(...filas);
   }
 
   // ============ 8. Navegación y arranque ============

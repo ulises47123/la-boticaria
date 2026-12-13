@@ -47,6 +47,10 @@ type Descargador struct {
 	Entorno   []string // variables extra "CLAVE=valor"
 	Temp      string   // carpeta temporal; subcarpeta única por descarga, borrada siempre al terminar
 	Limites   Limites  // los campos en cero toman el valor de LimitesPorDefecto
+	// CuentaX es la carpeta de la cuenta de X (cookies.txt y usuario.txt). Vacía = sin cuenta.
+	CuentaX string
+	// VencidaArchivo es <datos>/cuenta-x-vencida.json: marca la sesión de X como vencida. Vacío = no se marca.
+	VencidaArchivo string
 }
 
 // Limites son los topes de minutos y megas, iguales a la sección "descargas" de config-por-defecto.json.
@@ -77,6 +81,8 @@ func LimitesPorDefecto() Limites {
 type ErrorUsuario struct {
 	Texto   string // mensaje para mostrar tal cual a la persona (en español, corto)
 	Detalle string // detalle técnico (salida de yt-dlp, gallery-dl, ffmpeg) para el registro; nunca se muestra
+	// PideSesionX: el enlace es de X y pidió sesión (y no se pudo bajar). El bot muestra su propio texto.
+	PideSesionX bool
 }
 
 func (e ErrorUsuario) Error() string { return e.Texto }
@@ -320,11 +326,17 @@ func errCancelada() error { return ErrorUsuario{Texto: "Descarga cancelada."} }
 // bajar corre yt-dlp para un modo y valida lo que devolvió (duración, errores, búsqueda sin resultados).
 // El resultado son los datos de la línea FIN (título, artista, portada, ruta del archivo bajado).
 func (d *Descargador) bajar(ctx context.Context, dir string, m modo, objetivo string, minutos, megas, preferidos int, em *emisor) (infoFin, error) {
+	return d.bajarConArgs(ctx, dir, m, objetivo, minutos, megas, preferidos, em, nil)
+}
+
+// bajarConArgs es bajar con argumentos extra para yt-dlp (por ejemplo --cookies de X), puestos antes del objetivo.
+func (d *Descargador) bajarConArgs(ctx context.Context, dir string, m modo, objetivo string, minutos, megas, preferidos int, em *emisor, extra []string) (infoFin, error) {
 	esBusqueda := strings.HasPrefix(objetivo, "ytsearch")
 	if esBusqueda {
 		em.etapa(EtapaBuscando, 0)
 	}
-	args := argumentosYtdlp(m, objetivo, dir, minutos, megas, preferidos, d.FFmpeg, d.JSRuntime)
+	// argumentosYtdlp termina con "--" y el objetivo: los extra van antes de esos dos
+	args := insertarAntesDe(argumentosYtdlp(m, objetivo, dir, minutos, megas, preferidos, d.FFmpeg, d.JSRuntime), 2, extra)
 	res, err := d.correrYtdlp(ctx, args, em)
 	if err != nil {
 		return infoFin{}, err

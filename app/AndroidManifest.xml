@@ -41,6 +41,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Inicio de sesión en X (WebView propio, no exportado). Ver NavegadorX y CuentaX -->
+        <activity
+            android:name=".NavegadorX"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
         <!--
             El motor (libnucleo.so) corre como proceso hijo. Tipo "specialUse": no encaja en ningún
             tipo estándar (no es reproducir, ubicación, ni transferir datos). Es un servidor local de

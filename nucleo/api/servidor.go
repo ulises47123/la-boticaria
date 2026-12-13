@@ -65,6 +65,8 @@ type Opciones struct {
 	// Carpeta es la carpeta de datos (la de config.json y los paquetes). El respaldo guarda ahí sus
 	// temporales, así que tiene que estar en el mismo disco que la biblioteca de propios.
 	Carpeta string
+	// CarpetaCuentaX es la carpeta de la cuenta de X (cookies.txt, usuario.txt). Vacía = sin cuenta.
+	CarpetaCuentaX string
 }
 
 // servidor agrupa lo que necesitan los manejadores.
@@ -121,6 +123,7 @@ func (s *servidor) rutas() {
 	s.rutasAyuda()
 	s.rutasRespaldo()
 	s.rutasRAG()
+	s.rutasCuentaX()
 
 	// GET /: redirige al panel.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

@@ -182,6 +182,7 @@ public class MotorService extends Service {
         temp.mkdirs();
         File base = new File(getNoBackupFilesDir(), "motor");
         base.mkdirs();
+        File cuentaX = CuentaX.carpeta(this); // cookies.txt de la cuenta de X (lo escribe la app)
 
         List<String> comando = new ArrayList<>(Arrays.asList(
                 ejecutable.getAbsolutePath(),
@@ -190,6 +191,7 @@ public class MotorService extends Service {
                 "-temp", temp.getAbsolutePath(),
                 "-android-nativas", info.nativeLibraryDir,
                 "-android-base", base.getAbsolutePath(),
+                "-cuenta-x", cuentaX.getAbsolutePath(),
                 "-clave", Ajustes.token(this),
                 "-version-app", VERSION_APP));
         try {

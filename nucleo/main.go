@@ -37,7 +37,7 @@ import (
 )
 
 // versionApp es la versión del núcleo. compilar.ps1 la fija con -ldflags "-X main.versionApp=...".
-var versionApp = "1.3.3"
+var versionApp = "1.4.0"
 
 // nombreApagado es el marcador (dentro de la carpeta de datos) de "apagado por el usuario".
 const nombreApagado = "apagado"
@@ -92,6 +92,8 @@ type herramientas struct {
 	entorno   []string // CLAVE=valor
 	temp      string   // carpeta temporal
 	fuente    string   // .ttf para los stickers de texto
+	cuentaX   string   // carpeta de la cuenta de X (cookies.txt); vacía = sin cuenta
+	vencida   string   // <datos>/cuenta-x-vencida.json
 }
 
 // armar crea el conversor y las descargas. Sin ffmpeg no hay conversiones (conv nil); sin
@@ -135,12 +137,14 @@ func armar(h herramientas) (bot.Conversor, bot.Descargas) {
 	}
 	if len(cmd) > 0 && ruta != "" {
 		bajador = &descargas.Descargador{
-			GalleryDL: gdl,
-			YtDlp:     cmd,
-			FFmpeg:    ruta,
-			JSRuntime: h.js,
-			Entorno:   h.entorno,
-			Temp:      h.temp,
+			GalleryDL:      gdl,
+			YtDlp:          cmd,
+			FFmpeg:         ruta,
+			JSRuntime:      h.js,
+			Entorno:        h.entorno,
+			Temp:           h.temp,
+			CuentaX:        h.cuentaX,
+			VencidaArchivo: h.vencida,
 		}
 		log.Printf("descargas con yt-dlp: %s", strings.Join(cmd, " "))
 		if len(gdl) > 0 {
@@ -161,6 +165,7 @@ func main() {
 	ffmpeg := flag.String("ffmpeg", "", "ruta al ejecutable de ffmpeg (conversiones de medios)")
 	temp := flag.String("temp", "", "carpeta temporal para las conversiones (vacío = la del sistema; en Android, <android-base>/temp)")
 	fuente := flag.String("fuente", "", "archivo .ttf para los stickers de texto")
+	cuentaX := flag.String("cuenta-x", "", "carpeta de la cuenta de X (cookies.txt y usuario.txt, los escribe la app); vacío = sin cuenta")
 	ytdlp := flag.String("ytdlp", "", "comando base de yt-dlp; varias partes separadas por | (vacío = buscar yt-dlp en el PATH)")
 	galleryDL := flag.String("gallery-dl", "", "comando base de gallery-dl para TikTok; varias partes separadas por | (vacío = buscar gallery-dl en el PATH)")
 	js := flag.String("js", "", "valor para --js-runtimes de yt-dlp, p. ej. node o quickjs:/ruta/libqjs.so")
@@ -187,6 +192,11 @@ func main() {
 	carpeta, err := filepath.Abs(*datos)
 	if err != nil {
 		log.Fatalf("ruta de datos inválida: %v", err)
+	}
+	if *cuentaX != "" {
+		if abs, err := filepath.Abs(*cuentaX); err == nil {
+			*cuentaX = abs
+		}
 	}
 	if modoAndroid {
 		if *androidBase == "" {
@@ -304,6 +314,8 @@ func main() {
 		entorno:   variables,
 		temp:      *temp,
 		fuente:    *fuente,
+		cuentaX:   *cuentaX,
+		vencida:   descargas.RutaVencida(carpeta),
 	}
 	estado := &estadoPreparacion{}
 	if modoAndroid {
@@ -329,6 +341,7 @@ func main() {
 			Ayuda:          almacenAyuda,
 			Recordatorios:  recsAPI,
 			Carpeta:        carpeta,
+			CarpetaCuentaX: *cuentaX,
 			Clave:          *clave,
 			VersionApp:     *versionFlag,
 			VersionNucleo:  versionApp,

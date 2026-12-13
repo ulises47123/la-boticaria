@@ -90,6 +90,7 @@ public class PrincipalActivity extends Activity {
         // Si Android recreó la Activity con «Guardar como» abierto, se recupera la ruta pedida
         if (guardado != null) rutaParaGuardar = guardado.getString("rutaParaGuardar");
         construirPantalla();
+        CuentaX.revisarLimpiezaAuto(this); // limpieza de caché semanal (si está activa)
 
         // Android 13+: sin este permiso el motor corre igual, pero la notificación fija no se ve.
         if (Build.VERSION.SDK_INT >= 33
@@ -333,6 +334,8 @@ public class PrincipalActivity extends Activity {
             MotorService.arrancar(this); // si el sistema lo cerró, esto lo vuelve a levantar
         }
         iniciarSonda();
+        // Al volver de la pantalla de X, el panel puede refrescar el estado de la cuenta
+        if (web != null) web.evaluateJavascript("window.alVolverCuentaX && alVolverCuentaX()", null);
     }
 
     @Override
@@ -692,6 +695,35 @@ public class PrincipalActivity extends Activity {
         @JavascriptInterface
         public String versionDisponible() {
             return Actualizaciones.versionDisponible(PrincipalActivity.this);
+        }
+
+        /** Abre la pantalla de inicio de sesión en X (NavegadorX). */
+        @JavascriptInterface
+        public void abrirNavegadorX() {
+            runOnUiThread(() -> startActivity(new Intent(PrincipalActivity.this, NavegadorX.class)));
+        }
+
+        /** {"sesion","usuario","cache_bytes","auto_limpieza","ultima_limpieza"} */
+        @JavascriptInterface
+        public String estadoCuentaX() {
+            return CuentaX.estadoJson(PrincipalActivity.this);
+        }
+
+        /** Borra cookies y datos web, restaura la clave del panel y quita cookies.txt. */
+        @JavascriptInterface
+        public boolean cerrarSesionX() {
+            return CuentaX.cerrarSesion(PrincipalActivity.this);
+        }
+
+        /** Borra la caché del navegador (conserva la sesión). Devuelve los bytes que quedan. */
+        @JavascriptInterface
+        public long borrarCacheNavegador() {
+            return CuentaX.borrarCache(PrincipalActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setAutoLimpieza(boolean encendida) {
+            CuentaX.setAutoLimpieza(PrincipalActivity.this, encendida);
         }
     }
 }

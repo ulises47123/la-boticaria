@@ -6,12 +6,21 @@
 
 Bot de WhatsApp para Android. Responde a comandos en el chat (stickers, descargas, juegos, utilidades y más).
 
-## Descargar APK (v1.3.3)
+## Descargar APK (v1.4.0)
 
-- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.3.3-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.3/la-boticaria-nativa-1.3.3-arm64.apk)
-- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.3.3-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.3/la-boticaria-nativa-1.3.3-arm32.apk)
+- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.4.0-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.4.0/la-boticaria-nativa-1.4.0-arm64.apk)
+- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.4.0-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.4.0/la-boticaria-nativa-1.4.0-arm32.apk)
 
 Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las versiones: [Releases](https://github.com/ulises47123/la-boticaria/releases)
+
+## Novedades 1.4.0
+
+- **Cuenta de X (Twitter):** en el panel, pestaña Más, tarjeta «Cuenta de X». Iniciás sesión una vez con tu cuenta en un navegador integrado y `.ins` baja fotos y videos de X que piden iniciar sesión (por ejemplo, los marcados como sensibles). La app no guarda tu contraseña: solo la sesión, en una carpeta privada que no entra en ningún respaldo.
+- **Borrar caché** del navegador con un botón (la sesión se conserva) y **limpieza automática semanal**.
+- Por defecto, la sesión de X la usan solo el dueño y los administradores; se puede cambiar a «Todos».
+- Sin sesión, los links de X se bajan por vxTwitter (se puede apagar). El contenido marcado como sensible no se manda en grupos, salvo que lo actives.
+- Si la sesión de X se cierra, el bot te avisa una sola vez en tu chat «Yo».
+- La app pesa lo mismo: usa el navegador que ya trae Android.
 
 ## Novedades 1.3.3
 

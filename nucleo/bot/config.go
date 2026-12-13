@@ -76,6 +76,8 @@ type Config struct {
 	JuegosActivos bool `json:"juegos_activos,omitempty"`
 	// AvanzadasActivas: sin esto, ningún comando de la categoría "avanzadas" funciona.
 	AvanzadasActivas bool `json:"avanzadas_activas,omitempty"`
+	// CuentaX: quién usa la cuenta de X, vxTwitter y contenido sensible en grupos (cuentax.go).
+	CuentaX CuentaX `json:"cuenta_x"`
 }
 
 // PrefijosPorDefecto son los prefijos que usa el bot si la configuración no trae ninguno.
@@ -93,6 +95,9 @@ func CargarConfigPorDefecto(ruta string, porDefecto Config) (Config, error) {
 	datos, err := os.ReadFile(ruta)
 	if errors.Is(err, fs.ErrNotExist) {
 		completarReacciones(&porDefecto.Reacciones)
+		if porDefecto.CuentaX.Quien == "" {
+			porDefecto.CuentaX = CuentaXPorDefecto()
+		}
 		return porDefecto, nil
 	}
 	if err != nil {
@@ -105,7 +110,7 @@ func CargarConfigPorDefecto(ruta string, porDefecto Config) (Config, error) {
 // valores por defecto: los campos que el JSON no trae quedan con su valor por defecto. No valida a fondo;
 // para eso está ValidarConfig.
 func DecodificarConfig(datos []byte) (Config, error) {
-	c := Config{Reacciones: ReaccionesPorDefecto()}
+	c := Config{Reacciones: ReaccionesPorDefecto(), CuentaX: CuentaXPorDefecto()}
 	if err := json.Unmarshal(datos, &c); err != nil {
 		return Config{}, err
 	}
@@ -139,6 +144,11 @@ func ValidarConfig(c Config) (Config, error) {
 		}
 		out.Prefijos = lista
 	}
+	cuenta, err := validarCuentaX(out.CuentaX)
+	if err != nil {
+		return Config{}, err
+	}
+	out.CuentaX = cuenta
 	if err := validarTexto("paquete_nombre", out.PaqueteNombre); err != nil {
 		return Config{}, err
 	}
