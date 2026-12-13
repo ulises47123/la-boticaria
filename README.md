@@ -6,12 +6,17 @@
 
 Bot de WhatsApp para Android. Responde a comandos en el chat (stickers, descargas, juegos, utilidades y más).
 
-## Descargar APK (v1.3.2)
+## Descargar APK (v1.3.3)
 
-- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.3.2-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.2/la-boticaria-nativa-1.3.2-arm64.apk)
-- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.3.2-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.2/la-boticaria-nativa-1.3.2-arm32.apk)
+- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.3.3-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.3/la-boticaria-nativa-1.3.3-arm64.apk)
+- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.3.3-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.3.3/la-boticaria-nativa-1.3.3-arm32.apk)
 
 Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las versiones: [Releases](https://github.com/ulises47123/la-boticaria/releases)
+
+## Novedades 1.3.3
+
+- **Recordatorios:** `.recordar en 20 minutos sacar la pizza`, `.recordar mañana 9:00 comprar pan` o pedíselo a la IA (`.soledad recordame el viernes a las 10 que tengo dentista`). `.recordatorios` lista y `.borrar <n>` borra. Solo dueño y administradores; el aviso llega al mismo chat.
+- El bot usa la zona horaria del celular (antes la hora podía salir corrida).
 
 ## Novedades 1.3.2
 
@@ -38,6 +43,7 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.yt <url o texto>` | Descarga video de YouTube |
 | `.yt-m <url o texto>` | Descarga audio de YouTube |
 | `.ins <url>` | Descarga de enlace (Instagram/TikTok/Facebook/X, fotos y videos) |
+| `.recordar <cuándo> <qué>` | Crea un recordatorio (`.recordatorios` lista, `.borrar <n>` borra) |
 | `.nota <texto>` | Agrega una nota personal (`.nota publica <texto>`: pública) |
 
 ## Compilar
