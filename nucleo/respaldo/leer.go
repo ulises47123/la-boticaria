@@ -23,20 +23,21 @@ const (
 
 // reNueva es la lista cerrada de entradas del formato 2. Cualquier otra (sesion.db, ../x, carpetas
 // extra, rutas absolutas) rechaza el zip entero.
-var reNueva = regexp.MustCompile(`^(manifiesto\.json|bot/config\.json|ia/ia\.json|ayuda/ayuda\.json|juegos/ajustes\.json|juegos/economia\.json|propios/comandos\.json|propios/archivos\.json|propios/imagenes/[0-9a-f]{32}\.(jpg|png|webp)|propios/gifs/[0-9a-f]{32}\.(gif|mp4)|rag/rag\.json|rag/fuentes\.json|rag/textos/[0-9a-f]+\.txt)$`)
+var reNueva = regexp.MustCompile(`^(manifiesto\.json|bot/config\.json|ia/ia\.json|ayuda/ayuda\.json|juegos/ajustes\.json|juegos/economia\.json|propios/comandos\.json|propios/archivos\.json|propios/imagenes/[0-9a-f]{32}\.(jpg|png|webp)|propios/gifs/[0-9a-f]{32}\.(gif|mp4)|rag/rag\.json|rag/fuentes\.json|rag/textos/[0-9a-f]+\.txt|recordatorios/recordatorios\.json)$`)
 
 // reLegada es el formato 1: el zip viejo de comandos propios, con las entradas en la raíz.
 var reLegada = regexp.MustCompile(`^(comandos\.json|archivos\.json|imagenes/[0-9a-f]{32}\.(jpg|png|webp)|gifs/[0-9a-f]{32}\.(gif|mp4))$`)
 
 // archivosDeParte son los archivos que tiene que traer cada parte listada en el manifiesto.
 var archivosDeParte = map[string][]string{
-	ParteBot:      {"bot/config.json"},
-	ParteIA:       {"ia/ia.json"},
-	ParteAyuda:    {"ayuda/ayuda.json"},
-	ParteJuegos:   {"juegos/ajustes.json"},
-	ParteEconomia: {"juegos/economia.json"},
-	PartePropios:  {"propios/comandos.json", "propios/archivos.json"},
-	ParteRAG:      {"rag/rag.json", "rag/fuentes.json"},
+	ParteBot:           {"bot/config.json"},
+	ParteIA:            {"ia/ia.json"},
+	ParteAyuda:         {"ayuda/ayuda.json"},
+	ParteJuegos:        {"juegos/ajustes.json"},
+	ParteEconomia:      {"juegos/economia.json"},
+	PartePropios:       {"propios/comandos.json", "propios/archivos.json"},
+	ParteRAG:           {"rag/rag.json", "rag/fuentes.json"},
+	ParteRecordatorios: {archivoRecordatorios},
 }
 
 // parteDe devuelve la parte a la que pertenece un archivo interno ("" para el manifiesto).
@@ -46,6 +47,8 @@ func parteDe(nombre string) string {
 		return PartePropios
 	case strings.HasPrefix(nombre, prefijoRAG):
 		return ParteRAG
+	case nombre == archivoRecordatorios:
+		return ParteRecordatorios
 	case nombre == "bot/config.json":
 		return ParteBot
 	case nombre == "ia/ia.json":

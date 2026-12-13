@@ -30,6 +30,10 @@ var (
 	plReAyuda = `(?i)^%P%\s*(?:ayuda|help|menu|comandos)(?:\s+([\s\S]*))?$`
 	// Mis notas: /nota <texto> (solo el dueño, con el RAG encendido; ver notas.go).
 	plReNota = `(?i)^%P%\s*nota(?:\s+([\s\S]*))?$`
+	// Recordatorios: .recordar (alias recordame, recordatorio), .recordatorios y .borrar <n> (ver recordatorios.go).
+	plReRecordar      = `(?i)^%P%\s*(?:recordar|recordame|recordatorio)(?:\s+([\s\S]*))?$`
+	plReRecordatorios = `(?i)^%P%\s*recordatorios\s*$`
+	plReBorrar        = `(?i)^%P%\s*borrar(?:\s+([\s\S]*))?$`
 )
 
 // patrones son las expresiones de los comandos para un juego de prefijos.
@@ -39,6 +43,7 @@ type patrones struct {
 	bot, botOn, botOff                      *regexp.Regexp
 	ayuda                                   *regexp.Regexp
 	nota                                    *regexp.Regexp
+	recordar, recordatorios, borrar         *regexp.Regexp
 }
 
 // alternativas arma el grupo (?:a|b|...) con los prefijos escapados. Los más largos van primero,
@@ -63,19 +68,22 @@ func compilarPatrones(prefijos []string) *patrones {
 		return regexp.MustCompile(strings.ReplaceAll(plantilla, "%P%", grupo))
 	}
 	return &patrones{
-		sticker:      c(plReSticker),
-		stickerAudio: c(plReStickerAudio),
-		imagen:       c(plReImagen),
-		circular:     c(plReCircular),
-		buscar:       c(plReBuscar),
-		youtubeM:     c(plReYoutubeM),
-		youtube:      c(plReYoutube),
-		enlace:       c(plReAliasEnlace),
-		bot:          c(plReBot),
-		botOn:        c(plReBotOn),
-		botOff:       c(plReBotOff),
-		ayuda:        c(plReAyuda),
-		nota:         c(plReNota),
+		sticker:       c(plReSticker),
+		stickerAudio:  c(plReStickerAudio),
+		imagen:        c(plReImagen),
+		circular:      c(plReCircular),
+		buscar:        c(plReBuscar),
+		youtubeM:      c(plReYoutubeM),
+		youtube:       c(plReYoutube),
+		enlace:        c(plReAliasEnlace),
+		bot:           c(plReBot),
+		botOn:         c(plReBotOn),
+		botOff:        c(plReBotOff),
+		ayuda:         c(plReAyuda),
+		nota:          c(plReNota),
+		recordar:      c(plReRecordar),
+		recordatorios: c(plReRecordatorios),
+		borrar:        c(plReBorrar),
 	}
 }
 
@@ -130,6 +138,15 @@ func (p *patrones) interpretar(texto string) (cmd, resto string, ok bool) {
 	if r := p.nota.FindStringSubmatch(texto); r != nil {
 		return "nota", strings.TrimSpace(r[1]), true
 	}
+	if p.recordatorios.MatchString(texto) {
+		return "recordatorios", "", true
+	}
+	if r := p.recordar.FindStringSubmatch(texto); r != nil {
+		return "recordar", strings.TrimSpace(r[1]), true
+	}
+	if r := p.borrar.FindStringSubmatch(texto); r != nil {
+		return "borrar", strings.TrimSpace(r[1]), true
+	}
 	return "", "", false
 }
 
@@ -155,6 +172,9 @@ var ListaComandos = []Comando{
 	{ID: "ins", Nombre: "Descargar enlace", Descripcion: "Baja el video o las fotos de Instagram, TikTok u otra página. Con s, las fotos van como sticker.", Ejemplo: "/ins https://...  (o /ins s https://...)", Categoria: "basicos", PorDefecto: true},
 	{ID: "mica", Nombre: "Mica (IA)", Descripcion: "Responde una pregunta corta con inteligencia artificial.", Ejemplo: "/mica tu pregunta", Categoria: "basicos", PorDefecto: true},
 	{ID: "ayuda", Nombre: "Ayuda", Descripcion: "Muestra la lista de comandos que responden ahora.", Ejemplo: "/ayuda  (o /ayuda juegos)", Categoria: "basicos", PorDefecto: true},
+	{ID: "recordar", Nombre: "Recordar", Descripcion: "Guarda un recordatorio para este chat, a la hora que digas.", Ejemplo: ".recordar mañana 9:00 comprar pan", Categoria: "basicos", PorDefecto: true},
+	{ID: "recordatorios", Nombre: "Recordatorios", Descripcion: "Muestra los recordatorios pendientes del chat.", Ejemplo: ".recordatorios", Categoria: "basicos", PorDefecto: true},
+	{ID: "borrar", Nombre: "Borrar recordatorio", Descripcion: "Borra un recordatorio pendiente por su número (el de .recordatorios).", Ejemplo: ".borrar 2", Categoria: "basicos", PorDefecto: true},
 }
 
 // idComando traduce el nombre interno del comando (cmd de Interpretar) al id de ListaComandos.

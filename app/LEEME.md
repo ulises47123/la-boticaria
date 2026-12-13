@@ -1,9 +1,9 @@
-# la boticaria 1.3.2 (carcasa nativa)
+# la boticaria 1.3.3 (carcasa nativa)
 
 Carcasa Android en Java puro (sin AndroidX, Gradle ni Kotlin) que lanza el motor nativo
 `libnucleo.so` y muestra su panel web en un WebView.
 
-- `applicationId`: `ar.laboticaria.nativa` · versión en `VERSION` (1.3.2 / 132; es el único lugar)
+- `applicationId`: `ar.laboticaria.nativa` · versión en `VERSION` (1.3.3 / 133; es el único lugar)
 - minSdk 24, targetSdk 34. Dos APK: `arm64-v8a` y `armeabi-v7a` (32 bits)
 
 ## Estructura

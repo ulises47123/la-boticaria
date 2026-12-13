@@ -24,7 +24,8 @@ const (
 )
 
 // herramientasOrden son las herramientas en el orden en que se ofrecen a la IA.
-var herramientasOrden = []string{ia.HerramientaCrearNota, ia.HerramientaMusica, ia.HerramientaSticker, ia.HerramientaDescargar}
+var herramientasOrden = []string{ia.HerramientaCrearNota, ia.HerramientaMusica, ia.HerramientaSticker, ia.HerramientaDescargar,
+	ia.HerramientaRecordatorio}
 
 // razonHerramienta dice por qué no se puede usar la herramienta con este mensaje. Vacío si se puede.
 // crear_nota: solo el dueño, con Mis notas encendido. musica y sticker: cualquiera, con su comando encendido.
@@ -51,6 +52,13 @@ func (b *Bot) razonHerramienta(e *events.Message, herramienta string) string {
 			return textoHerramientaDuenoAdmin
 		}
 		if !b.comandoEncendido(idComando("enlace")) || b.descargas() == nil {
+			return textoHerramientaApagada
+		}
+	case ia.HerramientaRecordatorio:
+		if !b.puedeAdministrar(e) {
+			return textoRecordarSoloAdmin
+		}
+		if !b.recordatoriosActivos() {
 			return textoHerramientaApagada
 		}
 	default:
@@ -106,6 +114,8 @@ func (b *Bot) ejecutarAccion(e *events.Message, contenido *waE2E.Message, acc ia
 		}
 		res, _ := b.comandoDescarga(e, "enlace", enlace, rx)
 		return res
+	case ia.HerramientaRecordatorio:
+		return b.crearRecordatorio(e, strings.TrimSpace(acc.Args["cuando"]+" "+acc.Args["texto"]))
 	}
 	return "uso"
 }
@@ -144,6 +154,9 @@ func (b *Bot) intencionDirecta(e *events.Message, pregunta string) *ia.Accion {
 		if enlace != "" {
 			return &ia.Accion{Herramienta: ia.HerramientaDescargar, Args: map[string]string{"url": enlace}}
 		}
+	}
+	if acc := b.intencionRecordatorio(e, pregunta); acc != nil {
+		return acc
 	}
 	if rePedirSticker.MatchString(pregunta) && b.razonHerramienta(e, ia.HerramientaSticker) == "" {
 		if _, hay := buscarMedio(contenido, e.Info.ID); hay {

@@ -60,6 +60,8 @@ type Opciones struct {
 	Ayuda *ayuda.Almacen
 	// Notas es "Mis notas" (RAG). Nil = las rutas /rag responden 503.
 	Notas Notas
+	// Recordatorios son los pendientes (.recordar). Nil = las rutas /recordatorios responden 503 y el respaldo no los incluye.
+	Recordatorios Recordatorios
 	// Carpeta es la carpeta de datos (la de config.json y los paquetes). El respaldo guarda ahí sus
 	// temporales, así que tiene que estar en el mismo disco que la biblioteca de propios.
 	Carpeta string
@@ -67,22 +69,23 @@ type Opciones struct {
 
 // servidor agrupa lo que necesitan los manejadores.
 type servidor struct {
-	cliente  *wa.Cliente
-	bot      *bot.Bot
-	opc      Opciones
-	clave    string
-	mux      *http.ServeMux
-	ia       *ia.Motor
-	propios  *propios.Almacen
-	juegos   *juegos.Motor
-	ayuda    *ayuda.Almacen
-	notas    Notas
-	respaldo *respaldo.Servicio
+	cliente       *wa.Cliente
+	bot           *bot.Bot
+	opc           Opciones
+	clave         string
+	mux           *http.ServeMux
+	ia            *ia.Motor
+	propios       *propios.Almacen
+	juegos        *juegos.Motor
+	ayuda         *ayuda.Almacen
+	notas         Notas
+	recordatorios Recordatorios
+	respaldo      *respaldo.Servicio
 }
 
 // NuevoServidor devuelve el manejador HTTP con los endpoints del núcleo.
 func NuevoServidor(cliente *wa.Cliente, b *bot.Bot, opc Opciones) http.Handler {
-	s := &servidor{cliente: cliente, bot: b, opc: opc, clave: opc.Clave, mux: http.NewServeMux(), ia: opc.IA, propios: opc.Propios, juegos: opc.Juegos, ayuda: opc.Ayuda, notas: opc.Notas}
+	s := &servidor{cliente: cliente, bot: b, opc: opc, clave: opc.Clave, mux: http.NewServeMux(), ia: opc.IA, propios: opc.Propios, juegos: opc.Juegos, ayuda: opc.Ayuda, notas: opc.Notas, recordatorios: opc.Recordatorios}
 	s.respaldo = s.construirRespaldo()
 	s.rutas()
 	return s
@@ -310,6 +313,9 @@ func (s *servidor) rutas() {
 	})
 
 	// GET /version
+	// Recordatorios: rutas /recordatorios (ver api/recordatorios.go).
+	s.rutasRecordatorios()
+
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
 		escribirJSON(w, http.StatusOK, map[string]any{
 			"nucleo":    s.opc.VersionNucleo,

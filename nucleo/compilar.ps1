@@ -8,7 +8,7 @@ Set-Location -LiteralPath $PSScriptRoot
 $go   = 'C:\Users\Usuario\tools\go\bin\go.exe'
 $ndk  = 'C:\Users\Usuario\Android\sdk\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin'
 $ccA64 = Join-Path $ndk 'aarch64-linux-android24-clang.cmd'
-$version = '1.3.2'
+$version = '1.3.3'
 $flagsLd = "-s -w -X main.versionApp=$version"
 
 New-Item -ItemType Directory -Force -Path 'build\android\arm64-v8a' | Out-Null

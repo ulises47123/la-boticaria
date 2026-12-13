@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"laboticaria/nucleo/fechas"
 )
 
 // ventana es el momento por el que preguntan: un día, o una parte del día u hora dentro de un día.
@@ -16,9 +18,8 @@ type ventana struct {
 }
 
 var (
-	meses = []string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
-		"octubre", "noviembre", "diciembre"}
-	diasSemana   = []string{"domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"}
+	meses        = fechas.Meses
+	diasSemana   = fechas.DiasSemana
 	antesDeParte = []string{"a la ", "por la ", "de la ", "en la ", "esta ", "a "}
 
 	rManana      = regexp.MustCompile(`\bmanana\b`)
@@ -47,14 +48,11 @@ var (
 const maxDiasConsulta = 62
 
 // inicioDia devuelve las 00:00 del día de t, en la zona de t.
-func inicioDia(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
-}
+func inicioDia(t time.Time) time.Time { return fechas.InicioDia(t) }
 
 // fechaValida construye una fecha y comprueba que exista (31/02 no existe).
 func fechaValida(anio int, mes time.Month, dia int, loc *time.Location) (time.Time, bool) {
-	t := time.Date(anio, mes, dia, 0, 0, 0, 0, loc)
-	return t, t.Day() == dia && t.Month() == mes
+	return fechas.FechaValida(anio, mes, dia, loc)
 }
 
 // precedida dice si el texto antes de la posición idx termina en alguno de los prefijos.

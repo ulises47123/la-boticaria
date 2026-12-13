@@ -57,6 +57,12 @@ func (c *Cliente) AlCambiarGrupo(f func(*events.GroupInfo)) {
 	c.alCambiarGrupo = f
 }
 
+// AlConectar fija la función que se llama cada vez que WhatsApp queda conectado (los recordatorios la usan para
+// mandar lo que venció mientras no había conexión). Llamar antes de Conectar.
+func (c *Cliente) AlConectar(f func()) {
+	c.alConectar = f
+}
+
 // conMenciones devuelve el ContextInfo con las menciones (lo crea si hace falta).
 func conMenciones(ci *waE2E.ContextInfo, menciones []string) *waE2E.ContextInfo {
 	if len(menciones) == 0 {

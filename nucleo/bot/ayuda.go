@@ -65,6 +65,20 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 	if admin && b.notasActivas() {
 		out = append(out, ayuda.Comando{Nombre: "nota", Descripcion: "Guarda una nota en Mis notas (solo vos). Con «publica», la puede consultar cualquiera.", Uso: "[publica] <texto>", Categoria: "avanzadas"})
 	}
+	if admin && b.recordatoriosActivos() {
+		if b.comandoEncendido("recordar") {
+			out = append(out, ayuda.Comando{Nombre: "recordar", Alias: []string{"recordame", "recordatorio"},
+				Descripcion: "Guarda un recordatorio en este chat, a la hora que digas.", Uso: "<cuándo> <qué>", Categoria: "basicos"})
+		}
+		if b.comandoEncendido("recordatorios") {
+			out = append(out, ayuda.Comando{Nombre: "recordatorios",
+				Descripcion: "Muestra los recordatorios pendientes del chat.", Categoria: "basicos"})
+		}
+		if b.comandoEncendido("borrar") {
+			out = append(out, ayuda.Comando{Nombre: "borrar", Descripcion: "Borra un recordatorio por su número (el de .recordatorios).",
+				Uso: "<número>", Categoria: "basicos"})
+		}
+	}
 	if b.juegos != nil {
 		for _, info := range juegos.Lista() {
 			if (info.SoloGrupos && !enGrupo) || (info.SoloAdmins && !admin) || !b.juegoEncendido(info) {

@@ -8,6 +8,8 @@ Módulo: `laboticaria/nucleo`.
 ## Paquetes
 
 - `main.go`: flags, conversor de medios y arranque del servidor.
+- `fechas/`: lo común de los lectores de fechas en español (normalizar, meses, días, calendario).
+- `recordatorios/`: lector de fechas, almacén y planificador de los recordatorios.
 - `wa/`: cliente whatsmeow (sesión en sesion.db), vinculación por QR o código, y envíos
   (`envio.go`: texto con id y edición, sticker, sticker con sonido, audio, audio normal,
   documento, imagen, video, circular).
@@ -53,7 +55,7 @@ Módulo: `laboticaria/nucleo`.
 | `-android-nativas` | vacío | Carpeta de bibliotecas nativas de la app (modo Android). Si se pone, se prepara el entorno con `entorno.Preparar`. Los flags `-ffmpeg`, `-ytdlp`, `-js` y `-entorno` explícitos ganan a los de la preparación. |
 | `-android-base` | `<datos>\base` | Carpeta donde se descomprimen python y ffmpeg (`python\`, `ffmpeg\`, `tmp\`). |
 | `-clave` | vacío | Clave de acceso. Ver «Autenticación». Vacío = sin autenticación (modo PC). |
-| `-version-app` | `1.3.2` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
+| `-version-app` | `1.3.3` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
 
 En modo Android, `-temp` por defecto es `<android-base>\temp`.
 
@@ -205,17 +207,17 @@ powershell -ExecutionPolicy Bypass -File compilar.ps1
 ```
 
 Produce `build\nucleo-nuevo.exe` (Windows) y `build\android\arm64-v8a\libnucleo.so` (Android
-arm64, sin cgo). La versión se fija con `-ldflags "-X main.versionApp=1.3.2"`. `build\nucleo.exe`
+arm64, sin cgo). La versión se fija con `-ldflags "-X main.versionApp=1.3.3"`. `build\nucleo.exe`
 no se sobrescribe desde el script: si se usa en otra prueba, hay que parar el proceso antes de
 copiar.
 
 El arm de 32 bits (`build\android\armeabi-v7a\libnucleo.so`) no está en el script; se compila a mano con
 `GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=<ndk>\...\armv7a-linux-androideabi24-clang.cmd`, con
-`-trimpath -ldflags "-s -w -X main.versionApp=1.3.2"`.
+`-trimpath -ldflags "-s -w -X main.versionApp=1.3.3"`.
 
 ## Cómo subir de versión
 
-La única fuente es `main.go`: `var versionApp = "1.3.2"`. De ahí sale todo:
+La única fuente es `main.go`: `var versionApp = "1.3.3"`. De ahí sale todo:
 - `GET /version` → `nucleo` (vía `api.Opciones.VersionNucleo`, que `main.go` llena con `versionApp`).
 - `GET /version` → `app` y `GET /estado` → `version` (el flag `-version-app`, que por defecto es `versionApp`).
 
@@ -317,11 +319,28 @@ La API del panel tiene `GET /ia` (campo `prompt_por_chat`: `[{chat, nombre, prom
 Prompts de ejemplo nuevos: **Coqueta** (`coqueta`) y **Agresiva** (`agresiva`). Se agregan una sola vez
 (`ejemplos13` en `ia.json`): si la persona los borra, no vuelven.
 
+## Recordatorios (`.recordar`)
+
+Crear: `.recordar <cuándo> <qué>` (alias `recordame`, `recordatorio`) o pidiéndoselo a la IA. Solo el dueño y los
+administradores; los demás reciben «Los recordatorios solo los puede crear el dueño o un administrador.». Ver:
+`.recordatorios` (lista numerada del chat; el dueño ve todos). Borrar: `.borrar <número>` (número de esa lista; el
+creador o el dueño). Un `recordame …` a la IA se crea directo si el lector entiende la fecha.
+
+- Lector de fechas (`recordatorios/lector.go`, sin IA, hora de la zona del celular). Las reglas y los formatos son los de
+  `CONTRATO-RECORDATORIOS.md`. Lo común con «Mis notas» (normalizar, meses, días, calendario) está en `fechas/`.
+- Almacén y planificador (`recordatorios/servicio.go`): `<datos>\recordatorios.json` con guardado atómico; un solo
+  `time.Timer` apuntado al próximo vencimiento. Envía solo con WhatsApp conectado (al reconectar, `wa` llama a
+  `AlConectar`). Atraso hasta 12 h (se marca «(atrasado, era para las H)»), reintentos a 30 s, 2 min y 10 min.
+- Límites: 10 por persona, 30 por chat, 300 en total; texto de hasta 300 caracteres; entre 1 minuto y 1 año a futuro.
+- En grupos se menciona (mención real, ``) solo a quien lo creó. `` va como texto.
+- API (X-Clave): `GET /recordatorios`, `DELETE /recordatorios/{id}`. Respaldo: parte `recordatorios`, desmarcada por
+  defecto (`/respaldo/exportar?recordatorios=1`).
+
 ## Herramientas de la IA (`/mica` y `/<asistente>`)
 
 La IA puede pedir una acción cuando se lo piden con palabras (`/mica haceme un sticker de esto`,
 `/mica poneme la canción de X`, `/mica bajá este link https://...`, `/mica anotá que el viernes hay reunión`).
-Herramientas (`ia/herramientas.go`): `crear_nota(texto)`, `musica(busqueda)`, `sticker()`, `descargar(url)`.
+Herramientas (`ia/herramientas.go`): `crear_nota(texto)`, `musica(busqueda)`, `sticker()`, `descargar(url)`, `recordatorio(cuando, texto)`.
 
 - Una acción por mensaje y una sola vuelta: si la IA también escribió texto, se manda primero el texto y después
   se ejecuta la acción con los mismos comandos de `/nota`, `/buscar`, `/s` e `/ins` (`bot/herramientas_ia.go`).
@@ -333,4 +352,4 @@ Herramientas (`ia/herramientas.go`): `crear_nota(texto)`, `musica(busqueda)`, `s
   reintenta una vez sin tools con la línea `ACCION: {...}` en el sistema; el modelo que no acepta tools se recuerda
   en memoria por clave y modelo. La línea ACCION nunca se muestra ni entra en la memoria de la charla.
 - Cuenta como una consulta normal de la IA. Cada uso queda en el log como `[bot] mica: herramienta <nombre>`.
-- Fuera de esta versión: recordatorios.
+- Recordatorios: la IA también tiene `recordatorio(cuando, texto)`; ver la sección «Recordatorios».

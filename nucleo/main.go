@@ -31,12 +31,13 @@ import (
 	"laboticaria/nucleo/medios"
 	"laboticaria/nucleo/propios"
 	"laboticaria/nucleo/rag"
+	"laboticaria/nucleo/recordatorios"
 	"laboticaria/nucleo/red"
 	"laboticaria/nucleo/wa"
 )
 
 // versionApp es la versión del núcleo. compilar.ps1 la fija con -ldflags "-X main.versionApp=...".
-var versionApp = "1.3.2"
+var versionApp = "1.3.3"
 
 // nombreApagado es el marcador (dentro de la carpeta de datos) de "apagado por el usuario".
 const nombreApagado = "apagado"
@@ -178,6 +179,7 @@ func main() {
 
 	// En Android hay que configurar el resolvedor DNS antes de cualquier conexión.
 	red.Configurar()
+	configurarZona()
 
 	if err := os.MkdirAll(*datos, 0o755); err != nil {
 		log.Fatalf("no se pudo crear la carpeta de datos: %v", err)
@@ -260,17 +262,36 @@ func main() {
 		log.Printf("ayuda: %v", err)
 	}
 
+	// Recordatorios (.recordar): pendientes en recordatorios.json. Si no se abren, los comandos dicen que no
+	// están disponibles y el resto de la app sigue igual. Al reconectar, se mandan los que vencieron mientras tanto.
+	servicioRecordatorios, err := recordatorios.Abrir(carpeta, recordatorios.Opciones{Envio: puenteEnvioRecordatorios{cliente}})
+	if err != nil {
+		log.Printf("recordatorios: %v", err)
+		servicioRecordatorios = nil
+	}
+	var recsBot bot.Recordatorios
+	var recsAPI api.Recordatorios
+	if servicioRecordatorios != nil {
+		recsBot, recsAPI = servicioRecordatorios, servicioRecordatorios
+	}
+	cliente.AlConectar(func() {
+		if servicioRecordatorios != nil {
+			servicioRecordatorios.AlConectar()
+		}
+	})
+
 	// Sin herramientas al principio: en Android llegan cuando termina la preparación.
 	miBot = bot.Nuevo(bot.Opciones{
-		Enviador:   cliente,
-		Config:     config,
-		RutaConfig: rutaConfig,
-		IA:         motorIA,
-		Notas:      notasBot,
-		Juegos:     motorJuegos,
-		Propios:    almacenPropios,
-		Ayuda:      almacenAyuda,
-		Version:    *versionFlag,
+		Enviador:      cliente,
+		Config:        config,
+		RutaConfig:    rutaConfig,
+		IA:            motorIA,
+		Notas:         notasBot,
+		Juegos:        motorJuegos,
+		Propios:       almacenPropios,
+		Ayuda:         almacenAyuda,
+		Recordatorios: recsBot,
+		Version:       *versionFlag,
 	})
 	cliente.AlRecibirMensaje(miBot.Manejar)
 	cliente.AlCambiarGrupo(miBot.ManejarCambioGrupo)
@@ -306,6 +327,7 @@ func main() {
 			Propios:        almacenPropios,
 			Juegos:         motorJuegos,
 			Ayuda:          almacenAyuda,
+			Recordatorios:  recsAPI,
 			Carpeta:        carpeta,
 			Clave:          *clave,
 			VersionApp:     *versionFlag,
@@ -363,6 +385,9 @@ func main() {
 	ctx, cancelar := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelar()
 	cliente.Desconectar()
+	if servicioRecordatorios != nil {
+		servicioRecordatorios.Cerrar()
+	}
 	_ = servidor.Shutdown(ctx)
 	log.Printf("núcleo detenido")
 }

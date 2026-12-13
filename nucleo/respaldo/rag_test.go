@@ -56,7 +56,7 @@ func entornoRAG(t *testing.T, r *ragDoble) (*entorno, string) {
 	e := nuevoEntorno(t)
 	e.svc = Nuevo(Opciones{Carpeta: e.dir, Version: "1.3.0", Bot: e.bot, IA: e.ia, Ayuda: e.ayuda, Juegos: e.juegos, Propios: e.propios, RAG: r})
 	var buf bytes.Buffer
-	if err := e.svc.Exportar(&buf, false, false, true); err != nil {
+	if err := e.svc.Exportar(&buf, false, false, true, false); err != nil {
 		t.Fatal(err)
 	}
 	ruta := filepath.Join(t.TempDir(), "respaldo.zip")
@@ -71,7 +71,7 @@ func TestExportarIncluyeMisNotasPorDefecto(t *testing.T) {
 	e := nuevoEntorno(t)
 	e.svc = Nuevo(Opciones{Carpeta: e.dir, Version: "1.3.0", Bot: e.bot, RAG: r})
 	var buf bytes.Buffer
-	if err := e.svc.Exportar(&buf, false, false, true); err != nil {
+	if err := e.svc.Exportar(&buf, false, false, true, false); err != nil {
 		t.Fatal(err)
 	}
 	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))

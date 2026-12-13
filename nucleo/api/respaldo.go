@@ -38,6 +38,9 @@ func (s *servidor) construirRespaldo() *respaldo.Servicio {
 	if s.propios != nil {
 		o.Propios = s.propios
 	}
+	if s.recordatorios != nil {
+		o.Recordatorios = s.recordatorios
+	}
 	return respaldo.Nuevo(o)
 }
 
@@ -151,7 +154,7 @@ func escribirErrorRespaldo(w http.ResponseWriter, err error) {
 
 // rutasRespaldo registra la exportación, el análisis y la importación de la configuración completa.
 func (s *servidor) rutasRespaldo() {
-	// GET /respaldo/exportar?claves=0|1&economia=0|1 -> zip boticaria-respaldo-<fecha>.zip
+	// GET /respaldo/exportar?claves=0|1&economia=0|1&rag=0|1&recordatorios=0|1 -> zip boticaria-respaldo-<fecha>.zip
 	s.mux.HandleFunc("GET /respaldo/exportar", func(w http.ResponseWriter, r *http.Request) {
 		claves, ok := leerFlag(w, r, "claves")
 		if !ok {
@@ -168,7 +171,12 @@ func (s *servidor) rutasRespaldo() {
 				return
 			}
 		}
-		ruta, err := s.respaldo.ExportarTemporal(claves, economia, conRAG)
+		// Los recordatorios pendientes van solo si se piden (recordatorios=1): por defecto no.
+		conRecordatorios, ok := leerFlag(w, r, "recordatorios")
+		if !ok {
+			return
+		}
+		ruta, err := s.respaldo.ExportarTemporal(claves, economia, conRAG, conRecordatorios)
 		if err != nil {
 			escribirError(w, http.StatusInternalServerError, "no se pudo exportar: "+err.Error())
 			return

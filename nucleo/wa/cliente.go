@@ -53,6 +53,9 @@ type Cliente struct {
 	// alCambiarGrupo recibe los cambios de participantes de un grupo (entran o salen). Opcional.
 	alCambiarGrupo func(*events.GroupInfo)
 
+	// alConectar se llama (en su propia goroutine) cada vez que la conexión queda lista. Opcional.
+	alConectar func()
+
 	// enviados recuerda los ids de los mensajes que manda este número (anti-bucle del bot).
 	enviados enviados
 
@@ -232,6 +235,9 @@ func (c *Cliente) manejarEvento(evt any) {
 		}
 	case *events.Connected:
 		fmt.Println("[WA] conectado")
+		if c.alConectar != nil {
+			go c.alConectar()
+		}
 	case *events.Disconnected:
 		fmt.Println("[WA] desconectado")
 	case *events.StreamReplaced:

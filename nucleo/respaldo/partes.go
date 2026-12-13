@@ -185,6 +185,11 @@ func (s *Servicio) revisarParte(id string, l *respaldoLeido, aplicar bool) (part
 			}
 		}
 
+	case ParteRecordatorios:
+		if err := s.parteRecordatorios(&p, l, aplicar); err != nil {
+			return parte{}, err
+		}
+
 	case PartePropios:
 		im, err := propios.Preparar(filepath.Join(l.dir, "propios"))
 		if err != nil {

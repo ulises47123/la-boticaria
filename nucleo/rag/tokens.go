@@ -2,11 +2,11 @@ package rag
 
 import (
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/kljensen/snowball/spanish"
-	"golang.org/x/text/unicode/norm"
+
+	"laboticaria/nucleo/fechas"
 )
 
 // stopwords son las palabras vacías de Soledad: artículos, preposiciones, saludos y verbos muy comunes.
@@ -21,22 +21,9 @@ var stopwords = map[string]bool{
 	"ser": true, "tengo": true,
 }
 
-// plano pasa s a minúsculas, quita los acentos y colapsa los espacios. Si conservarEnie es true, la «ñ»
-// se mantiene; si no, se vuelve «n».
+// plano pasa s a minúsculas, quita los acentos y colapsa los espacios (ver fechas.Plano).
 func plano(s string, conservarEnie bool) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(s) {
-		if r == 'ñ' && conservarEnie {
-			b.WriteRune(r)
-			continue
-		}
-		for _, d := range norm.NFD.String(string(r)) {
-			if !unicode.Is(unicode.Mn, d) {
-				b.WriteRune(d)
-			}
-		}
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return fechas.Plano(s, conservarEnie)
 }
 
 // tokens separa un texto en raíces: minúsculas, sin tildes (la «ñ» se conserva), solo letras y dígitos,

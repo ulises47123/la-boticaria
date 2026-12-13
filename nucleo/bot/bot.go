@@ -111,6 +111,8 @@ type Opciones struct {
 	IA Asistente
 	// Notas es el RAG "Mis notas" (/nota, bases por chat). Opcional: nil apaga las notas.
 	Notas Notas
+	// Recordatorios (.recordar, .recordatorios, .borrar y la herramienta de la IA). Opcional: nil apaga la función.
+	Recordatorios Recordatorios
 	// UmbralReaccion es cuánto tarda un pedido antes de poner ⏳. 0 = 1,5 s; negativo = sin reacción
 	// de espera (los tests lo usan).
 	UmbralReaccion time.Duration
@@ -126,16 +128,17 @@ type Opciones struct {
 
 // Bot procesa los mensajes entrantes.
 type Bot struct {
-	envio     Enviador
-	conv      Conversor
-	bajador   Descargas // nil si no hay yt-dlp/ffmpeg
-	ia        Asistente // nil si no hay motor de IA
-	notas     Notas     // nil si no hay "Mis notas"
-	pedidos   *pedidos
-	intervalo time.Duration
-	umbral    time.Duration // ver Opciones.UmbralReaccion (ya con el valor por defecto)
-	reloj     func() time.Time
-	arranque  time.Time
+	envio         Enviador
+	conv          Conversor
+	bajador       Descargas     // nil si no hay yt-dlp/ffmpeg
+	ia            Asistente     // nil si no hay motor de IA
+	notas         Notas         // nil si no hay "Mis notas"
+	recordatorios Recordatorios // nil si no hay recordatorios
+	pedidos       *pedidos
+	intervalo     time.Duration
+	umbral        time.Duration // ver Opciones.UmbralReaccion (ya con el valor por defecto)
+	reloj         func() time.Time
+	arranque      time.Time
 	// clienteEnlaces baja las imágenes de los enlaces de /s y /sa (sin acceso a redes locales).
 	clienteEnlaces *http.Client
 
@@ -185,6 +188,7 @@ func Nuevo(o Opciones) *Bot {
 		bajador:        o.Descargas,
 		ia:             o.IA,
 		notas:          o.Notas,
+		recordatorios:  o.Recordatorios,
 		pedidos:        nuevosPedidos(),
 		intervalo:      intervalo,
 		umbral:         umbral,
@@ -533,6 +537,12 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 		return b.comandoAyuda(e, resto, rx)
 	case "nota":
 		return b.comandoNota(e, resto), ""
+	case "recordar":
+		return b.comandoRecordar(e, resto), ""
+	case "recordatorios":
+		return b.comandoRecordatorios(e), ""
+	case "borrar":
+		return b.comandoBorrar(e, resto), ""
 	}
 	return "", ""
 }

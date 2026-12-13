@@ -154,7 +154,7 @@ func pngPrueba(t *testing.T) []byte {
 func exportar(t *testing.T, s *Servicio, claves, economia bool) string {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := s.Exportar(&buf, claves, economia, false); err != nil {
+	if err := s.Exportar(&buf, claves, economia, false, false); err != nil {
 		t.Fatal(err)
 	}
 	ruta := filepath.Join(t.TempDir(), "respaldo.zip")

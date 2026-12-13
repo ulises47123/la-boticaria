@@ -2785,6 +2785,7 @@
         el('p', { class: 'ayuda' }, 'Quién puede usar el bot, permitidos, paquete de stickers, prefijos, administradores y registro.'),
         el('button', { type: 'button', class: 'boton', on: { click: () => mostrar('mas/avanzados') } }, 'Abrir ajustes avanzados')),
       tarjetaActualizacion(linea),
+      tarjetaRecordatorios(),
       tarjetaRespaldo(),
       tarjetaRegistro(),
       el('section', { class: 'tarjeta' },
@@ -2959,6 +2960,54 @@
     }
   }
 
+  // ---- 7c. Recordatorios pendientes: se crean por WhatsApp (.recordar); acá se ven y se borran ----
+
+  const RECORDATORIOS = { datos: null, nodo: null };
+
+  function tarjetaRecordatorios() {
+    const nodo = el('div', { class: 'recordatorios' }, el('p', { class: 'ayuda' }, 'Cargando recordatorios…'));
+    RECORDATORIOS.nodo = nodo;
+    cargarRecordatorios();
+    return el('section', { class: 'tarjeta' },
+      el('h2', {}, 'Recordatorios'),
+      el('p', { class: 'ayuda' }, 'Se crean por WhatsApp con .recordar. Acá podés ver los pendientes y borrarlos.'),
+      nodo);
+  }
+
+  async function cargarRecordatorios() {
+    if (!RECORDATORIOS.nodo) return;
+    try {
+      RECORDATORIOS.datos = await api('GET', '/recordatorios');
+      pintarRecordatorios();
+    } catch (e) {
+      RECORDATORIOS.nodo.replaceChildren(el('p', { class: 'error-form' }, e.message));
+    }
+  }
+
+  function pintarRecordatorios() {
+    const lista = RECORDATORIOS.datos.recordatorios;
+    if (!lista.length) {
+      RECORDATORIOS.nodo.replaceChildren(el('p', { class: 'ayuda' }, 'No hay recordatorios pendientes.'));
+      return;
+    }
+    RECORDATORIOS.nodo.replaceChildren(el('div', { class: 'rag-lista' }, lista.map((r) => el('div', { class: 'rag-hallazgo' },
+      el('div', {}, el('strong', {}, fechaLegible(r.vence)), ' · ' + r.chat_corto),
+      el('div', {}, r.texto),
+      el('button', { type: 'button', class: 'boton peligro', on: { click: () => borrarRecordatorio(r) } }, 'Borrar')))));
+  }
+
+  async function borrarRecordatorio(r) {
+    const ok = await confirmar('¿Borrar este recordatorio?', 'Se quita y no avisa.', 'Borrar', true);
+    if (!ok) return;
+    try {
+      await api('DELETE', '/recordatorios/' + encodeURIComponent(r.id));
+      aviso('Recordatorio borrado.');
+      await cargarRecordatorios();
+    } catch (e) {
+      aviso(e.message, true);
+    }
+  }
+
   function tarjetaMensajeAyuda() {
     return el('section', { class: 'tarjeta' },
       el('h2', {}, 'Mensaje de ayuda'),
@@ -3045,13 +3094,14 @@
     claves.addEventListener('change', () => { avisoClaves.hidden = !claves.checked; });
     const economia = el('input', { type: 'checkbox' });
     const notas = el('input', { type: 'checkbox', checked: true });
+    const recordatorios = el('input', { type: 'checkbox' });
     const resExportar = el('p', { class: 'ayuda', role: 'status' });
     const exportar = el('button', { type: 'button', class: 'boton principal' }, 'Exportar respaldo');
     botones.push(exportar);
     exportar.addEventListener('click', async () => {
       ocupar(true);
       pintarEstadoRespaldo(resExportar, 'Guardando el respaldo…', false);
-      const ruta = '/respaldo/exportar?claves=' + (claves.checked ? '1' : '0') + '&economia=' + (economia.checked ? '1' : '0') + '&rag=' + (notas.checked ? '1' : '0');
+      const ruta = '/respaldo/exportar?claves=' + (claves.checked ? '1' : '0') + '&economia=' + (economia.checked ? '1' : '0') + '&rag=' + (notas.checked ? '1' : '0') + '&recordatorios=' + (recordatorios.checked ? '1' : '0');
       try {
         const r = await guardarDelMotor(ruta, 'boticaria-respaldo.zip');
         if (r.ok) pintarEstadoRespaldo(resExportar, r.mensaje || 'Respaldo guardado.', false);
@@ -3172,6 +3222,10 @@
         el('span', { class: 'cuerpo' },
           el('span', { class: 'nombre' }, 'Incluir mis notas'),
           el('span', { class: 'desc' }, 'Las notas y archivos de «Mis notas», con su tipo (personal o pública) y sus textos.'))),
+      el('label', { class: 'casilla-fila' }, recordatorios,
+        el('span', { class: 'cuerpo' },
+          el('span', { class: 'nombre' }, 'Incluir recordatorios pendientes'),
+          el('span', { class: 'desc' }, 'Por defecto no van: en otro celular podrían salir avisos inesperados.'))),
       exportar,
       resExportar,
       el('div', { class: 'lista-sep sub-tarjeta' },
@@ -3194,6 +3248,7 @@
       if (cambio('ia')) IA.datos = await api('GET', '/ia');
       if (cambio('propios')) propios = await api('GET', '/propios');
       if (cambio('rag')) await cargarRAG();
+      if (cambio('recordatorios')) await cargarRecordatorios();
     } catch (e) {
       aviso(e.message, true);
     }

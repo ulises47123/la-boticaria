@@ -27,25 +27,27 @@ const TamanoMaximoZip = 200 << 20
 
 // Ids de las partes, en el orden en que se aplican (y se deshacen al revés).
 const (
-	ParteBot      = "bot"
-	ParteIA       = "ia"
-	ParteAyuda    = "ayuda"
-	ParteJuegos   = "juegos"
-	ParteEconomia = "economia"
-	PartePropios  = "propios"
-	ParteRAG      = "rag"
+	ParteBot           = "bot"
+	ParteIA            = "ia"
+	ParteAyuda         = "ayuda"
+	ParteJuegos        = "juegos"
+	ParteEconomia      = "economia"
+	PartePropios       = "propios"
+	ParteRAG           = "rag"
+	ParteRecordatorios = "recordatorios"
 )
 
-var ordenPartes = []string{ParteBot, ParteIA, ParteAyuda, ParteJuegos, ParteEconomia, PartePropios, ParteRAG}
+var ordenPartes = []string{ParteBot, ParteIA, ParteAyuda, ParteJuegos, ParteEconomia, PartePropios, ParteRAG, ParteRecordatorios}
 
 var nombresPartes = map[string]string{
-	ParteBot:      "Ajustes del bot",
-	ParteIA:       "Asistente de IA",
-	ParteAyuda:    "Mensaje de .ayuda",
-	ParteJuegos:   "Ajustes de juegos",
-	ParteEconomia: "Saldos de la economía",
-	PartePropios:  "Comandos propios",
-	ParteRAG:      "Mis notas",
+	ParteBot:           "Ajustes del bot",
+	ParteIA:            "Asistente de IA",
+	ParteAyuda:         "Mensaje de .ayuda",
+	ParteJuegos:        "Ajustes de juegos",
+	ParteEconomia:      "Saldos de la economía",
+	PartePropios:       "Comandos propios",
+	ParteRAG:           "Mis notas",
+	ParteRecordatorios: "Recordatorios pendientes",
 }
 
 // Bot es lo que el respaldo necesita del bot (lo cumple *bot.Bot).
@@ -81,6 +83,12 @@ type Propios interface {
 	Aplicar(im *propios.Importacion) (func() error, error)
 }
 
+// Recordatorios es lo que el respaldo necesita de los recordatorios pendientes (lo cumple *recordatorios.Servicio).
+type Recordatorios interface {
+	ExportarJSON() ([]byte, error)
+	PonerJSON(datos []byte) error
+}
+
 // Opciones son los módulos y la carpeta de datos. Un módulo nil no se exporta y pedirlo al importar da 409.
 type Opciones struct {
 	// Carpeta es la carpeta de datos: los archivos temporales del respaldo van ahí (mismo disco que la
@@ -94,18 +102,21 @@ type Opciones struct {
 	Juegos  Juegos
 	Propios Propios
 	RAG     RAG
+	// Recordatorios puede ser nil: entonces la parte no se exporta y pedirla al importar da 409.
+	Recordatorios Recordatorios
 }
 
 // Servicio exporta, analiza e importa respaldos.
 type Servicio struct {
-	carpeta string
-	version string
-	bot     Bot
-	ia      IA
-	ayuda   Ayuda
-	juegos  Juegos
-	propios Propios
-	rag     RAG
+	carpeta       string
+	version       string
+	bot           Bot
+	ia            IA
+	ayuda         Ayuda
+	juegos        Juegos
+	propios       Propios
+	rag           RAG
+	recordatorios Recordatorios
 
 	importando sync.Mutex // una importación a la vez
 }
@@ -113,7 +124,7 @@ type Servicio struct {
 // Nuevo crea el servicio con los módulos dados.
 func Nuevo(o Opciones) *Servicio {
 	return &Servicio{carpeta: o.Carpeta, version: o.Version, bot: o.Bot, ia: o.IA, ayuda: o.Ayuda,
-		juegos: o.Juegos, propios: o.Propios, rag: o.RAG}
+		juegos: o.Juegos, propios: o.Propios, rag: o.RAG, recordatorios: o.Recordatorios}
 }
 
 // Error es un fallo con el código HTTP que le corresponde: 400 (el respaldo o el pedido no sirven),
@@ -144,8 +155,8 @@ type Manifiesto struct {
 }
 
 // Exportar escribe el respaldo en destino. claves dice si la IA incluye sus claves; economia, si incluye
-// los saldos de la economía (solo si el motor de juegos existe).
-func (s *Servicio) Exportar(destino io.Writer, claves, economia, conRAG bool) error {
+// los saldos de la economía (solo si el motor de juegos existe); conRecordatorios, si incluye los pendientes.
+func (s *Servicio) Exportar(destino io.Writer, claves, economia, conRAG, conRecordatorios bool) error {
 	man := Manifiesto{Formato: FormatoActual, App: s.version, Creado: time.Now().Format(time.RFC3339), Partes: []string{}}
 	type archivo struct {
 		nombre string
@@ -212,6 +223,15 @@ func (s *Servicio) Exportar(destino io.Writer, claves, economia, conRAG bool) er
 		man.Partes = append(man.Partes, ParteRAG)
 	}
 
+	if conRecordatorios && s.recordatorios != nil {
+		datos, err := s.recordatorios.ExportarJSON()
+		if err != nil {
+			return fmt.Errorf("recordatorios: %w", err)
+		}
+		jsons = append(jsons, archivo{archivoRecordatorios, datos})
+		man.Partes = append(man.Partes, ParteRecordatorios)
+	}
+
 	datosMan, err := aJSON(man)
 	if err != nil {
 		return err
@@ -240,13 +260,13 @@ func (s *Servicio) Exportar(destino io.Writer, claves, economia, conRAG bool) er
 
 // ExportarTemporal escribe el respaldo en un archivo temporal de la carpeta de datos y devuelve su ruta.
 // Quien lo pide lo borra con Descartar.
-func (s *Servicio) ExportarTemporal(claves, economia, conRAG bool) (string, error) {
+func (s *Servicio) ExportarTemporal(claves, economia, conRAG, conRecordatorios bool) (string, error) {
 	f, err := os.CreateTemp(s.carpeta, "respaldo-exportar-*.zip")
 	if err != nil {
 		return "", err
 	}
 	ruta := f.Name()
-	err = s.Exportar(f, claves, economia, conRAG)
+	err = s.Exportar(f, claves, economia, conRAG, conRecordatorios)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

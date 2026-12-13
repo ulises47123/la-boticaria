@@ -11,10 +11,11 @@ import (
 
 // Nombres de las herramientas. Son los que ve el modelo y los que valida el bot.
 const (
-	HerramientaCrearNota = "crear_nota"
-	HerramientaMusica    = "musica"
-	HerramientaSticker   = "sticker"
-	HerramientaDescargar = "descargar"
+	HerramientaCrearNota    = "crear_nota"
+	HerramientaMusica       = "musica"
+	HerramientaSticker      = "sticker"
+	HerramientaDescargar    = "descargar"
+	HerramientaRecordatorio = "recordatorio"
 )
 
 // Accion es lo que la IA pidió: una herramienta con sus argumentos ya validados (sin espacios sobrantes).
@@ -61,6 +62,14 @@ var definicionesHerramientas = []definicionHerramienta{
 		nombre:      HerramientaDescargar,
 		descripcion: "Baja el video o las fotos de un enlace. Usala solo si pide bajar un enlace.",
 		parametros:  []parametroHerramienta{{nombre: "url", descripcion: "El enlace tal como está escrito en el mensaje."}},
+	},
+	{
+		nombre:      HerramientaRecordatorio,
+		descripcion: "Crea un recordatorio en este chat. cuando: la fecha y hora tal como la dijo la persona (ej. 'mañana a las 9'); texto: qué recordar.",
+		parametros: []parametroHerramienta{
+			{nombre: "cuando", descripcion: "Fecha y hora tal como la dijo la persona."},
+			{nombre: "texto", descripcion: "Qué recordar."},
+		},
 	},
 }
 
@@ -189,7 +198,7 @@ func instruccionAccion(permitidas []definicionHerramienta) string {
 
 // reglaHerramientas va en el sistema cuando hay herramientas nativas: algunos modelos se niegan a «bajar un
 // video» o a «buscar una canción» por prudencia, aunque sea un pedido común del bot.
-const reglaHerramientas = "Tenés herramientas del bot. Cuando la persona pida anotar algo, una canción, un sticker " +
+const reglaHerramientas = "Tenés herramientas del bot. Cuando la persona pida anotar algo, un recordatorio, una canción, un sticker " +
 	"o bajar un enlace, usá la herramienta que corresponde en vez de negarte: el bot ya controla los permisos y las reglas."
 
 // conReglaHerramientas copia los mensajes y agrega reglaHerramientas al mensaje de sistema.
