@@ -29,8 +29,8 @@ type iaFalsa struct {
 func (f iaFalsa) Responder(context.Context, string, string, string, string) (string, error) {
 	return "respuesta de prueba", nil
 }
-func (f iaFalsa) ResponderPersonal(context.Context, string, string, string, string, []ia.Nota) (string, error) {
-	return "respuesta de prueba", nil
+func (f iaFalsa) ResponderConHerramientas(context.Context, string, string, string, string, []ia.Nota, []string) (ia.Respuesta, error) {
+	return ia.Respuesta{Texto: "respuesta de prueba"}, nil
 }
 func (f iaFalsa) Activo() bool                                   { return f.activa }
 func (f iaFalsa) Nombre() string                                 { return f.nombre }
@@ -311,7 +311,7 @@ func TestAyudaSinIANoListaMica(t *testing.T) {
 	b = botAyuda(t, d, Config{}, ayuda.Predeterminada(), nil, nil, iaFalsa{nombre: "Ulises", activa: true})
 	var hay bool
 	for _, c := range b.ComandosAyuda(false, false) {
-		if c.Nombre == "ulises" && c.Descripcion == "Pregúntale algo a Ulises." && len(c.Alias) == 1 && c.Alias[0] == "mica" {
+		if c.Nombre == "ulises" && c.Descripcion == "Pregúntale algo a Ulises. También puede: anotar, buscar música, hacer stickers y bajar links si se lo pedís." && len(c.Alias) == 1 && c.Alias[0] == "mica" {
 			hay = true
 		}
 	}

@@ -18,8 +18,9 @@ import (
 // Asistente es lo que el bot necesita del motor de IA (paquete ia). *ia.Motor lo implementa.
 type Asistente interface {
 	Responder(ctx context.Context, chatID, usuarioID, nombreUsuario, texto string) (string, error)
-	// ResponderPersonal contesta con las notas del chat (solo en chats con base de notas).
-	ResponderPersonal(ctx context.Context, chatID, usuarioID, nombreUsuario, texto string, notas []ia.Nota) (string, error)
+	// ResponderConHerramientas contesta con las notas que aplican al chat y, si hay herramientas, la IA puede
+	// pedir una acción (sin herramientas y sin notas, responde como Responder).
+	ResponderConHerramientas(ctx context.Context, chatID, usuarioID, nombreUsuario, texto string, notas []ia.Nota, herramientas []string) (ia.Respuesta, error)
 	Activo() bool
 	Nombre() string
 	Prompts() []ia.Prompt
@@ -202,13 +203,11 @@ func numeroDe(e *events.Message) string {
 }
 
 // comandoMica responde a /mica <pregunta> citando el mensaje. El nombre que va al motor es el
-// PushName de WhatsApp; el ID es el número. No envía presencia ni marca nada como leído.
-func (b *Bot) comandoMica(e *events.Message, pregunta string) string {
+// PushName de WhatsApp; el ID es el número. No envía presencia ni marca nada como leído. Si la IA pide una
+// herramienta, el texto (si hay) se manda primero y después se ejecuta la acción (una sola por mensaje).
+func (b *Bot) comandoMica(e *events.Message, pregunta string, rx *reaccion) string {
 	if arg, esModo := interpretarModo(pregunta); esModo {
 		return b.comandoMicaModo(e, arg)
-	}
-	if arg, esBase := interpretarBase(pregunta); esBase {
-		return b.comandoMicaBase(e, arg)
 	}
 	if pregunta == "" {
 		b.responder(e, textoMicaVacia)
@@ -218,22 +217,21 @@ func (b *Bot) comandoMica(e *events.Message, pregunta string) string {
 		b.responder(e, textoMicaLarga)
 		return "uso"
 	}
+	// Atajo sin IA: un pedido claro («bajá este link https://...», «haceme un sticker» respondiendo a una
+	// imagen) se ejecuta directo. Es más rápido, no gasta consultas y no depende de que el modelo coopere.
+	if acc := b.intencionDirecta(e, pregunta); acc != nil {
+		return b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), *acc, rx)
+	}
 	ctx, cancelar := context.WithTimeout(context.Background(), tiempoIA)
 	defer cancelar()
-	var respuesta string
-	var err error
-	if base, conNotas := b.baseDelChat(e); conNotas {
-		// Chat con base de notas: la IA recibe lo que encontramos ahí (o que no hay nada relevante).
-		var notas []ia.Nota
-		if notas, err = b.notasParaIA(ctx, base, pregunta); err != nil {
-			log.Printf("[bot] mica notas: %v", err)
-			b.responder(e, textoBaseBusqFalla)
-			return "error"
-		}
-		respuesta, err = b.ia.ResponderPersonal(ctx, claveChat(e), numeroDe(e), e.Info.PushName, pregunta, notas)
-	} else {
-		respuesta, err = b.ia.Responder(ctx, claveChat(e), numeroDe(e), e.Info.PushName, pregunta)
+	notas, err := b.notasDePregunta(ctx, e, pregunta)
+	if err != nil {
+		log.Printf("[bot] mica notas: %v", err)
+		b.responder(e, textoNotasFalla)
+		return "error"
 	}
+	herramientas := b.herramientasPara(e)
+	r, err := b.ia.ResponderConHerramientas(ctx, claveChat(e), numeroDe(e), e.Info.PushName, pregunta, notas, herramientas)
 	if err != nil {
 		if texto, ok := textoUsuario(err); ok {
 			b.responder(e, texto)
@@ -243,8 +241,13 @@ func (b *Bot) comandoMica(e *events.Message, pregunta string) string {
 		b.responder(e, textoMicaFalla)
 		return "error"
 	}
-	b.responder(e, fmt.Sprintf("💬 *%s:* %s", b.ia.Nombre(), respuesta))
-	return "ok"
+	if r.Texto != "" {
+		b.responder(e, fmt.Sprintf("💬 *%s:* %s", b.ia.Nombre(), r.Texto))
+	}
+	if r.Accion == nil {
+		return "ok"
+	}
+	return b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), *r.Accion, rx)
 }
 
 // iaActiva dice si hay un asistente y está encendido. Con IA apagada el comando se ignora en silencio.

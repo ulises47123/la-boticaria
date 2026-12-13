@@ -28,6 +28,7 @@ type Motor struct {
 	pausas   map[string]time.Time  // claves en pausa por 429 (solo RAM)
 	usuarios map[string]*usuario   // memoria temporal por usuario (solo RAM)
 	diario   map[string]*conteoDia // consultas de hoy por usuario (solo RAM)
+	sinTools map[string]bool       // clave|modelo que no acepta tools (solo RAM; ver responder.go)
 	ahora    func() time.Time      // reloj; los tests lo cambian
 	timeout  time.Duration         // tiempo máximo por intento
 	cliente  *http.Client

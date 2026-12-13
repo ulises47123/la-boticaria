@@ -526,7 +526,7 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 	case "buscar", "youtube-m", "youtube", "enlace":
 		return b.comandoDescarga(e, cmd, resto, rx)
 	case comandoMica:
-		return b.comandoMica(e, resto), ""
+		return b.comandoMica(e, resto, rx), ""
 	case "bot":
 		return b.comandoBot(e, resto), ""
 	case "ayuda":

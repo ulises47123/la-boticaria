@@ -1,10 +1,10 @@
-// Notas personales (RAG "Mis notas") en el bot: /nota para agregar, /<asistente> base para asignar una
-// base de notas a cada chat, y las respuestas de /<asistente> que usan las notas del chat.
+// Mis notas en el bot: /nota agrega una nota desde WhatsApp (solo el dueño, en cualquier chat) y las respuestas
+// de /<asistente> usan las notas que aplican a ese chat. El filtro por tipo lo hace el paquete rag; acá solo se
+// decide si quien pregunta es el dueño en su chat «Yo».
 package bot
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"regexp"
 	"strings"
@@ -15,63 +15,47 @@ import (
 	"laboticaria/nucleo/ia"
 )
 
-// BaseNotas es una base de notas (colección de fuentes), como la ve el bot.
-type BaseNotas struct {
-	ID     string
-	Nombre string
-}
-
-// Hallazgo es un fragmento de las notas que se encontró para una pregunta.
+// Hallazgo es un fragmento de Mis notas que se encontró para una pregunta. Personal dice si la fuente es personal
+// (en ese caso la charla va a la memoria aparte del chat).
 type Hallazgo struct {
-	Fuente string
-	Texto  string
+	Fuente   string
+	Texto    string
+	Personal bool
 }
 
-// Notas es lo que el bot necesita del RAG. Lo implementa el puente de main.go sobre *rag.Base. Puede ser
-// nil: entonces no hay notas y los comandos de notas no responden.
+// Notas es lo que el bot necesita de Mis notas. Lo implementa el puente de main.go sobre *rag.Base. Puede ser
+// nil: entonces no hay notas y /nota no responde.
 type Notas interface {
 	// Activo dice si "Mis notas" está encendido. Apagado: no se lee ni se escribe nada.
 	Activo() bool
-	// BaseDeChat devuelve la base asignada al chat (esChatPropio: el chat «Yo», que usa la base personal
-	// por defecto si no tiene otra).
-	BaseDeChat(chatID string, esChatPropio bool) (string, bool)
-	// Buscar devuelve los fragmentos de la base que sirven para la pregunta.
-	Buscar(ctx context.Context, baseID, pregunta string, ahora time.Time) ([]Hallazgo, error)
-	// AgregarNota guarda una nota suelta en la base.
-	AgregarNota(baseID, texto string) error
-	// Bases lista las bases; AsignarBase asigna una al chat ("" la quita).
-	Bases() []BaseNotas
-	AsignarBase(chatID, baseID, nombreChat string) error
+	// Contexto devuelve las notas que aplican a la pregunta. personal dice si quien pregunta es el dueño en su
+	// chat «Yo»: solo entonces entran las notas personales.
+	Contexto(ctx context.Context, personal bool, pregunta string, ahora time.Time) ([]Hallazgo, error)
+	// AgregarNota guarda una nota del tipo "personal" o "publica".
+	AgregarNota(tipo, texto string) error
 }
 
-// Textos de /nota y de /<asistente> base.
+// Textos de /nota.
 const (
-	textoNotaVacia     = "Escribí la nota después del comando: /nota comprar pan el viernes"
-	textoNotaSinBase   = "Este chat no tiene una base de notas. Asigná una con /%s base <nombre>."
-	textoNotaGuardada  = "Anotado."
-	textoNotaFalla     = "No pude guardar la nota."
-	textoBaseSinPerm   = "Solo los administradores pueden cambiar la base de notas."
-	textoBaseNoEncontr = "No encontré esa base. Escribí solo /%s base para ver la lista."
-	textoBaseAsignada  = "Listo: este chat usa la base de notas *%s*."
-	textoBaseQuitada   = "Listo: este chat no usa ninguna base de notas."
-	textoBaseSinRAG    = "Las notas no están disponibles en esta versión."
-	textoBaseBusqFalla = "*No pude buscar en tus notas ahora.*"
-	// Palabra que quita la base del chat.
-	palabraBaseNinguna = "ninguna"
-	// Cuántos fragmentos se pasan a la IA como máximo.
-	maxHallazgos = 4
+	textoNotaVacia    = "Escribí la nota después del comando: /nota comprar pan el viernes"
+	textoNotaFalla    = "No pude guardar la nota."
+	textoNotaPersonal = "Anotado (personal)."
+	textoNotaPublica  = "Anotado (pública: la puede consultar cualquiera)."
+	textoNotasFalla   = "*No pude leer tus notas ahora.*"
+	tipoNotaPersonal  = "personal"
+	tipoNotaPublica   = "publica"
 )
 
-// reBase reconoce "base" como primera palabra después de /mica (o del nombre del asistente).
-var reBase = regexp.MustCompile(`(?i)^base(?:\s+([\s\S]*))?$`)
+// reNotaPublica reconoce «publica» o «pública» como primera palabra de /nota.
+var reNotaPublica = regexp.MustCompile(`(?i)^(publica|pública)(?:\s+([\s\S]*))?$`)
 
-// interpretarBase devuelve lo que sigue a "base" si la pregunta es un comando de base de notas.
-func interpretarBase(pregunta string) (string, bool) {
-	r := reBase.FindStringSubmatch(strings.TrimSpace(pregunta))
-	if r == nil {
-		return "", false
+// interpretarNota separa el tipo de la nota del texto: «publica <texto>» es pública; cualquier otra cosa, personal.
+func interpretarNota(texto string) (tipo, cuerpo string) {
+	t := strings.TrimSpace(texto)
+	if r := reNotaPublica.FindStringSubmatch(t); r != nil {
+		return tipoNotaPublica, strings.TrimSpace(r[2])
 	}
-	return strings.TrimSpace(r[1]), true
+	return tipoNotaPersonal, t
 }
 
 // esDueno dice si el mensaje lo mandó la cuenta vinculada (no los administradores).
@@ -107,133 +91,51 @@ func (b *Bot) notasActivas() bool {
 	return b.notas != nil && b.notas.Activo()
 }
 
-// puedeNota: /nota lo usa solo el dueño, con el RAG encendido.
+// puedeNota: /nota lo usa solo el dueño, con "Mis notas" encendido.
 func (b *Bot) puedeNota(e *events.Message) bool {
 	return b.esDueno(e) && b.notasActivas()
 }
 
-// comandoNota implementa /nota <texto>: agrega una nota a la base del chat donde se escribe.
+// comandoNota implementa /nota [publica] <texto>: guarda la nota (personal por defecto, pública con «publica»).
 func (b *Bot) comandoNota(e *events.Message, texto string) string {
-	if texto == "" {
+	tipo, cuerpo := interpretarNota(texto)
+	if cuerpo == "" {
 		b.responder(e, textoNotaVacia)
 		return "uso"
 	}
-	base, ok := b.notas.BaseDeChat(claveChat(e), b.esChatPropio(e))
-	if !ok {
-		b.responder(e, fmt.Sprintf(textoNotaSinBase, b.nombreComando()))
-		return "uso"
-	}
-	if err := b.notas.AgregarNota(base, texto); err != nil {
+	return b.guardarNota(e, tipo, cuerpo)
+}
+
+// guardarNota guarda una nota del tipo dado y responde la confirmación. Lo usan /nota y la herramienta crear_nota
+// de la IA (que siempre guarda personal, sin interpretar «publica» en el texto).
+func (b *Bot) guardarNota(e *events.Message, tipo, cuerpo string) string {
+	if err := b.notas.AgregarNota(tipo, cuerpo); err != nil {
 		log.Printf("[bot] nota: %v", err)
 		b.responder(e, textoNotaFalla)
 		return "error"
 	}
-	b.responder(e, textoNotaGuardada)
+	if tipo == tipoNotaPublica {
+		b.responder(e, textoNotaPublica)
+	} else {
+		b.responder(e, textoNotaPersonal)
+	}
 	return "ok"
 }
 
-// baseDelChat devuelve la base de notas del chat, si el RAG está encendido y el chat tiene una.
-func (b *Bot) baseDelChat(e *events.Message) (string, bool) {
+// notasDePregunta devuelve las notas que aplican a la pregunta en este chat, en el formato de la IA. Sin notas
+// encendidas, o si ninguna aplica, devuelve vacío y la IA responde como siempre.
+func (b *Bot) notasDePregunta(ctx context.Context, e *events.Message, pregunta string) ([]ia.Nota, error) {
 	if !b.notasActivas() {
-		return "", false
+		return nil, nil
 	}
-	return b.notas.BaseDeChat(claveChat(e), b.esChatPropio(e))
-}
-
-// notasParaIA busca en la base la pregunta y lo convierte al formato de la IA.
-func (b *Bot) notasParaIA(ctx context.Context, base, pregunta string) ([]ia.Nota, error) {
-	hallazgos, err := b.notas.Buscar(ctx, base, pregunta, b.reloj())
+	personal := b.esDueno(e) && b.esChatPropio(e)
+	hs, err := b.notas.Contexto(ctx, personal, pregunta, b.reloj())
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ia.Nota, 0, len(hallazgos))
-	for i, h := range hallazgos {
-		if i == maxHallazgos {
-			break
-		}
-		out = append(out, ia.Nota{Fuente: h.Fuente, Texto: h.Texto})
+	out := make([]ia.Nota, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, ia.Nota{Fuente: h.Fuente, Texto: h.Texto, Personal: h.Personal})
 	}
 	return out, nil
-}
-
-// comandoMicaBase implementa "/<asistente> base": muestra la base del chat y las bases; con un nombre o
-// id la asigna; con "ninguna" la quita. Solo el dueño y los administradores la cambian.
-func (b *Bot) comandoMicaBase(e *events.Message, arg string) string {
-	if b.notas == nil {
-		b.responder(e, textoBaseSinRAG)
-		return "uso"
-	}
-	chat := claveChat(e)
-	if arg == "" {
-		b.responder(e, b.textoBaseActual(e))
-		return "ok"
-	}
-	if !b.puedeAdministrar(e) {
-		b.responder(e, textoBaseSinPerm)
-		return "uso"
-	}
-	if normalizarBusqueda(arg) == palabraBaseNinguna {
-		if err := b.notas.AsignarBase(chat, "", ""); err != nil {
-			log.Printf("[bot] base: %v", err)
-			b.responder(e, textoMicaFalla)
-			return "error"
-		}
-		b.responder(e, textoBaseQuitada)
-		return "ok"
-	}
-	base, ok := buscarBase(b.notas.Bases(), arg)
-	if !ok {
-		b.responder(e, fmt.Sprintf(textoBaseNoEncontr, b.nombreComando()))
-		return "uso"
-	}
-	if err := b.notas.AsignarBase(chat, base.ID, b.nombreDeChat(e)); err != nil {
-		log.Printf("[bot] base: %v", err)
-		b.responder(e, textoMicaFalla)
-		return "error"
-	}
-	b.responder(e, fmt.Sprintf(textoBaseAsignada, base.Nombre))
-	return "ok"
-}
-
-// textoBaseActual dice qué base usa el chat y lista las bases disponibles.
-func (b *Bot) textoBaseActual(e *events.Message) string {
-	bases := b.notas.Bases()
-	var sb strings.Builder
-	if id, ok := b.notas.BaseDeChat(claveChat(e), b.esChatPropio(e)); ok {
-		fmt.Fprintf(&sb, "Base de notas de este chat: *%s*.", nombreDeBase(bases, id))
-	} else {
-		sb.WriteString("Este chat no tiene base de notas.")
-	}
-	sb.WriteString("\nBases disponibles:")
-	for _, base := range bases {
-		fmt.Fprintf(&sb, "\n- %s (%s)", base.Nombre, base.ID)
-	}
-	fmt.Fprintf(&sb, "\nPara asignarla: /%s base <nombre>. Para quitarla: /%s base ninguna.", b.nombreComando(), b.nombreComando())
-	return sb.String()
-}
-
-// buscarBase busca una base por id (exacto) o por nombre, sin mayúsculas ni tildes.
-func buscarBase(bases []BaseNotas, texto string) (BaseNotas, bool) {
-	for _, base := range bases {
-		if base.ID == texto {
-			return base, true
-		}
-	}
-	buscado := normalizarBusqueda(texto)
-	for _, base := range bases {
-		if normalizarBusqueda(base.Nombre) == buscado {
-			return base, true
-		}
-	}
-	return BaseNotas{}, false
-}
-
-// nombreDeBase devuelve el nombre de la base con ese id (o el id si no está).
-func nombreDeBase(bases []BaseNotas, id string) string {
-	for _, base := range bases {
-		if base.ID == id {
-			return base.Nombre
-		}
-	}
-	return id
 }

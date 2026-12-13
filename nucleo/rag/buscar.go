@@ -17,48 +17,28 @@ type puntuado struct {
 	puntaje float64
 }
 
-// Buscar devuelve los fragmentos de una base que responden a la pregunta, como mucho TopK. baseID "" es la base
-// personal. ahora fija la fecha de hoy para las fechas relativas («mañana», «el viernes»).
+// buscar devuelve como mucho topK fragmentos de las fuentes permitidas que responden a la pregunta. ahora fija la
+// fecha de hoy para las fechas relativas («mañana», «el viernes»).
 //
-// Combina cuatro señales: BM25 sobre las raíces de las palabras, las fechas que nombra la pregunta y, si hay
-// clave y modelo de embeddings, la similitud de significado. Las listas se funden con RRF (k = 60). Si ninguna
-// señal es lo bastante fuerte, devuelve nada. Si los embeddings fallan, sigue con BM25 y fechas.
-func (b *Base) Buscar(ctx context.Context, baseID, pregunta string, ahora time.Time) ([]Hallazgo, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	base := resolverBase(baseID)
-	b.mu.Lock()
-	if _, ok := buscarBase(b.cfg, base); !ok {
-		b.mu.Unlock()
-		return nil, errors.New("No encontré esa base.")
-	}
-	cfg := clonarConfig(b.cfg)
-	idx, err := b.indiceDe(base)
-	b.mu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	if len(idx.frags) == 0 {
-		return nil, nil
-	}
-
+// Combina BM25 sobre las raíces de las palabras, las fechas que nombra la pregunta y, si hay clave y modelo de
+// embeddings, la similitud de significado. Las listas se funden con RRF (k = 60). Si ninguna señal es lo bastante
+// fuerte, devuelve nada. Si los embeddings fallan, sigue con BM25 y fechas.
+func (b *Base) buscar(ctx context.Context, idx *indiceRag, permitidas map[int64]bool, cfg Config, pregunta string, ahora time.Time, topK int) []Hallazgo {
 	consulta := tokens(pregunta)
 	puntajes := idx.bm.puntajes(consulta)
-	cobMax := 0.0
-	for _, c := range idx.bm.cobertura(consulta) {
-		if c > cobMax {
-			cobMax = c
-		}
-	}
-	bmMax := 0.0
+	cobertura := idx.bm.cobertura(consulta)
+	cobMax, bmMax := 0.0, 0.0
 	var listaBM []int
 	for i, p := range puntajes {
-		if p > 0 {
-			listaBM = append(listaBM, i)
-			if p > bmMax {
-				bmMax = p
-			}
+		if p <= 0 || !permitidas[idx.frags[i].fuente] {
+			continue
+		}
+		listaBM = append(listaBM, i)
+		if p > bmMax {
+			bmMax = p
+		}
+		if cobertura[i] > cobMax {
+			cobMax = cobertura[i]
 		}
 	}
 	sort.SliceStable(listaBM, func(x, y int) bool { return puntajes[listaBM[x]] > puntajes[listaBM[y]] })
@@ -68,6 +48,9 @@ func (b *Base) Buscar(ctx context.Context, baseID, pregunta string, ahora time.T
 	if v, ok := leerVentana(pregunta, ahora); ok {
 		claves := clavesDeDias(diasCubiertos(v))
 		for i, f := range idx.frags {
+			if !permitidas[f.fuente] {
+				continue
+			}
 			for _, k := range f.fechas {
 				if claves[k] {
 					listaFecha = append(listaFecha, i)
@@ -81,14 +64,13 @@ func (b *Base) Buscar(ctx context.Context, baseID, pregunta string, ahora time.T
 	var cosenos []float64
 	cosMax := 0.0
 	if cfg.ClaveEmbeddings != "" && cfg.ModeloEmbeddings != "" && b.emb != nil {
-		cosenos, cosMax = b.similitudes(ctx, idx, cfg.ClaveEmbeddings, cfg.ModeloEmbeddings, pregunta)
+		cosenos, cosMax = b.similitudes(ctx, idx, permitidas, cfg.ClaveEmbeddings, cfg.ModeloEmbeddings, pregunta)
 	}
 	// Alcanza con una palabra con contenido en común (las vacías ya se quitaron): la IA recibe pocos fragmentos y
-	// es la que decide si sirven; si no, responde que no lo encontró. Un umbral más alto dejaba sin respuesta
-	// preguntas como «¿a qué hora era el dentista?», que comparten una sola palabra con la nota.
+	// es la que decide si sirven.
 	textoFuerte := bmMax > 0 && (cobMax > 0 || bmMax >= umbralBM25)
 	if !textoFuerte && len(listaFecha) == 0 && cosMax < umbralCoseno {
-		return nil, nil
+		return nil
 	}
 	var listaCos []int
 	for i, c := range cosenos {
@@ -100,8 +82,8 @@ func (b *Base) Buscar(ctx context.Context, baseID, pregunta string, ahora time.T
 	listaCos = limitar(listaCos)
 
 	ranking := fusionar([][]int{listaBM, listaFecha, listaCos})
-	if len(ranking) > cfg.TopK {
-		ranking = ranking[:cfg.TopK]
+	if len(ranking) > topK {
+		ranking = ranking[:topK]
 	}
 	out := make([]Hallazgo, 0, len(ranking))
 	for _, p := range ranking {
@@ -113,7 +95,7 @@ func (b *Base) Buscar(ctx context.Context, baseID, pregunta string, ahora time.T
 			Puntaje:  p.puntaje,
 		})
 	}
-	return out, nil
+	return out
 }
 
 // fusionar combina listas ordenadas de posiciones con RRF: cada aparición en la posición r (desde 1) suma
@@ -146,15 +128,19 @@ func limitar(l []int) []int {
 	return l
 }
 
-// similitudes calcula el coseno entre la pregunta y cada fragmento del índice, calculando antes los vectores
-// que falten (lotes de 16, guardados por modelo). Devuelve un coseno por fragmento y el máximo. Si el
-// embedder falla, lo registra sin datos personales y devuelve nada: la búsqueda sigue con BM25 y fechas.
-func (b *Base) similitudes(ctx context.Context, idx *indiceRag, clave, modelo, pregunta string) ([]float64, float64) {
+// similitudes calcula el coseno entre la pregunta y cada fragmento permitido, calculando antes los vectores que
+// falten (lotes de 16, guardados por modelo). Devuelve un coseno por fragmento y el máximo. Si el embedder falla,
+// lo registra sin datos personales y devuelve nada: la búsqueda sigue con BM25 y fechas. Solo se mandan a
+// embeber los fragmentos de fuentes permitidas.
+func (b *Base) similitudes(ctx context.Context, idx *indiceRag, permitidas map[int64]bool, clave, modelo, pregunta string) ([]float64, float64) {
 	b.mu.Lock()
 	vecs, err := b.vectoresDe(idx, modelo)
 	var faltan []int
 	if err == nil {
 		for i, f := range idx.frags {
+			if !permitidas[f.fuente] {
+				continue
+			}
 			if _, ok := vecs[f.id]; !ok {
 				faltan = append(faltan, i)
 			}
@@ -209,6 +195,9 @@ func (b *Base) similitudes(ctx context.Context, idx *indiceRag, clave, modelo, p
 	cosenos := make([]float64, len(idx.frags))
 	cosMax := 0.0
 	for i, f := range idx.frags {
+		if !permitidas[f.fuente] {
+			continue
+		}
 		v, ok := idx.vectores[modelo][f.id]
 		if !ok {
 			continue
@@ -221,8 +210,8 @@ func (b *Base) similitudes(ctx context.Context, idx *indiceRag, clave, modelo, p
 	return cosenos, cosMax
 }
 
-// vectoresDe devuelve los vectores de un modelo para los fragmentos de la base, cargándolos la primera vez.
-// Quien llama tiene el candado.
+// vectoresDe devuelve los vectores de un modelo para los fragmentos, cargándolos la primera vez. Quien llama
+// tiene el candado.
 func (b *Base) vectoresDe(idx *indiceRag, modelo string) (map[int64][]float32, error) {
 	if m, ok := idx.vectores[modelo]; ok {
 		return m, nil
@@ -231,9 +220,7 @@ func (b *Base) vectoresDe(idx *indiceRag, modelo string) (map[int64][]float32, e
 	if err != nil {
 		return nil, err
 	}
-	rows, err := conn.Query(`SELECT v.fragmento_id, v.v FROM vectores v
-		JOIN fragmentos f ON f.id=v.fragmento_id JOIN fuentes u ON u.id=f.fuente_id
-		WHERE v.modelo=? AND u.base_id=?`, modelo, idx.base)
+	rows, err := conn.Query(`SELECT v.fragmento_id, v.v FROM vectores v WHERE v.modelo=?`, modelo)
 	if err != nil {
 		return nil, err
 	}

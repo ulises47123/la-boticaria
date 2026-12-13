@@ -29,8 +29,8 @@ const (
 	msgPdfIlegible   = "Ese PDF no se pudo leer (puede estar dañado o protegido)."
 	msgSinTexto      = "Ese archivo no tiene texto."
 	msgFormato       = "Formato no soportado: solo TXT, MD, CSV, JSON, PDF y DOCX."
-	msgMaxFuentes    = "Ya hay 200 fuentes entre todas las bases, que es el máximo. Borrá alguna antes de agregar otra."
-	msgMaxFragmentos = "Con este texto la base pasaría de 20.000 fragmentos, que es el máximo. Borrá alguna fuente antes."
+	msgMaxFuentes    = "Ya hay 200 fuentes, que es el máximo. Borrá alguna antes de agregar otra."
+	msgMaxFragmentos = "Con este texto Mis notas pasaría de 20.000 fragmentos, que es el máximo. Borrá alguna fuente antes."
 )
 
 var (
@@ -38,24 +38,28 @@ var (
 	reCursivaMd = regexp.MustCompile(`\*([^*\n]+)\*`)
 )
 
-// Importar agrega un archivo (TXT, MD, CSV, JSON, PDF o DOCX) a una base. baseID "" es la base personal.
-// Valida el tamaño y el formato, extrae el texto, lo trocea y lo guarda todo junto.
-func (b *Base) Importar(baseID, nombre string, datos []byte) (Fuente, error) {
+// Importar agrega un archivo (TXT, MD, CSV, JSON, PDF o DOCX) con el tipo dado (personal o publica). Valida el
+// tamaño y el formato, extrae el texto, lo trocea y lo guarda todo junto.
+func (b *Base) Importar(tipo, nombre string, datos []byte) (Fuente, error) {
 	if len(datos) > MaxBytes {
 		return Fuente{}, errors.New("El archivo pesa más de 10 MB.")
 	}
 	if len(datos) == 0 {
 		return Fuente{}, errors.New("El archivo está vacío.")
 	}
+	alcance, err := validarAlcance(tipo)
+	if err != nil {
+		return Fuente{}, err
+	}
 	nombre = filepath.Base(strings.TrimSpace(nombre))
 	if nombre == "" || nombre == "." {
 		nombre = "archivo"
 	}
-	tipo, err := tipoDeArchivo(nombre)
+	formato, err := tipoDeArchivo(nombre)
 	if err != nil {
 		return Fuente{}, err
 	}
-	texto, err := extraer(tipo, datos)
+	texto, err := extraer(formato, datos)
 	if err != nil {
 		return Fuente{}, err
 	}
@@ -66,16 +70,16 @@ func (b *Base) Importar(baseID, nombre string, datos []byte) (Fuente, error) {
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	base := resolverBase(baseID)
-	if _, ok := buscarBase(b.cfg, base); !ok {
-		return Fuente{}, errors.New("No encontré esa base.")
-	}
-	return b.insertarFuente(base, nombre, tipo, int64(len(datos)), frags, texto)
+	return b.insertarFuente(alcance, nombre, formato, int64(len(datos)), frags, texto)
 }
 
-// AgregarNota suma un texto a la fuente «Notas de WhatsApp» de la base (la crea si no existe). Las notas se
-// acumulan: cada una se trocea y se agrega al final.
-func (b *Base) AgregarNota(baseID, texto string) (Fuente, error) {
+// AgregarNota suma un texto a la fuente de notas del tipo dado (la crea si no existe). Las notas personales
+// van a «Notas de WhatsApp» y las públicas a «Notas de WhatsApp (públicas)»; se acumulan en orden.
+func (b *Base) AgregarNota(tipo, texto string) (Fuente, error) {
+	alcance, err := validarAlcance(tipo)
+	if err != nil {
+		return Fuente{}, err
+	}
 	t := limpiarNota(texto)
 	if t == "" {
 		return Fuente{}, errors.New("La nota está vacía.")
@@ -87,22 +91,22 @@ func (b *Base) AgregarNota(baseID, texto string) (Fuente, error) {
 	if len(frags) == 0 {
 		return Fuente{}, errors.New("La nota está vacía.")
 	}
+	nombre := NombreNotas
+	if alcance == AlcancePublica {
+		nombre = NombreNotasPublicas
+	}
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	base := resolverBase(baseID)
-	if _, ok := buscarBase(b.cfg, base); !ok {
-		return Fuente{}, errors.New("No encontré esa base.")
-	}
 	conn, err := b.conexion()
 	if err != nil {
 		return Fuente{}, err
 	}
 	var id int64
-	err = conn.QueryRow("SELECT id FROM fuentes WHERE base_id=? AND nombre=? AND tipo=? ORDER BY id LIMIT 1",
-		base, NombreNotas, TipoNota).Scan(&id)
+	err = conn.QueryRow("SELECT id FROM fuentes WHERE nombre=? AND formato=? AND alcance=? ORDER BY id LIMIT 1",
+		nombre, formatoNota, alcance).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return b.insertarFuente(base, NombreNotas, TipoNota, int64(len(t)), frags, t)
+		return b.insertarFuente(alcance, nombre, formatoNota, int64(len(t)), frags, t)
 	}
 	if err != nil {
 		return Fuente{}, err
@@ -138,30 +142,30 @@ func (b *Base) AgregarNota(baseID, texto string) (Fuente, error) {
 		}
 		*deshacer = append(*deshacer, func() { _ = escribirAtomico(ruta, prev) })
 		return escribirAtomico(ruta, nuevo)
-	}, nil, nil, []string{base})
+	}, nil, nil)
 	if err != nil {
 		return Fuente{}, err
 	}
-	return b.leerFuente(conn, id)
+	return leerFuente(conn, id)
 }
 
-// leerFuente devuelve una fuente con su cantidad de fragmentos. Quien llama tiene el candado.
-func (b *Base) leerFuente(conn *sql.DB, id int64) (Fuente, error) {
-	var base, nombre, tipo string
+// leerFuente devuelve una fuente con su cantidad de fragmentos.
+func leerFuente(conn *sql.DB, id int64) (Fuente, error) {
+	var nombre, formato, alcance string
 	var creado, bytes int64
 	var frags int
-	err := conn.QueryRow(`SELECT f.base_id, f.nombre, f.tipo, f.creado, f.bytes,
+	err := conn.QueryRow(`SELECT f.nombre, f.formato, f.alcance, f.creado, f.bytes,
 		(SELECT COUNT(*) FROM fragmentos g WHERE g.fuente_id=f.id) FROM fuentes f WHERE f.id=?`, id).
-		Scan(&base, &nombre, &tipo, &creado, &bytes, &frags)
+		Scan(&nombre, &formato, &alcance, &creado, &bytes, &frags)
 	if err != nil {
 		return Fuente{}, err
 	}
-	return Fuente{ID: strconv.FormatInt(id, 10), Base: base, Nombre: nombre, Tipo: tipo,
+	return Fuente{ID: strconv.FormatInt(id, 10), Nombre: nombre, Formato: formato, Tipo: alcance,
 		Creado: time.UnixMilli(creado), Fragmentos: frags, Bytes: bytes}, nil
 }
 
 // insertarFuente guarda una fuente nueva con su texto y sus fragmentos. Quien llama tiene el candado.
-func (b *Base) insertarFuente(base, nombre, tipo string, bytes int64, frags []string, texto string) (Fuente, error) {
+func (b *Base) insertarFuente(alcance, nombre, formato string, bytes int64, frags []string, texto string) (Fuente, error) {
 	conn, err := b.conexion()
 	if err != nil {
 		return Fuente{}, err
@@ -182,8 +186,8 @@ func (b *Base) insertarFuente(base, nombre, tipo string, bytes int64, frags []st
 	creado := time.Now()
 	var id int64
 	err = b.aplicar(func(tx *sql.Tx, deshacer *[]func()) error {
-		res, err := tx.Exec("INSERT INTO fuentes(base_id, nombre, tipo, creado, bytes) VALUES(?,?,?,?,?)",
-			base, nombre, tipo, creado.UnixMilli(), bytes)
+		res, err := tx.Exec("INSERT INTO fuentes(nombre, formato, alcance, creado, bytes) VALUES(?,?,?,?,?)",
+			nombre, formato, alcance, creado.UnixMilli(), bytes)
 		if err != nil {
 			return err
 		}
@@ -196,11 +200,11 @@ func (b *Base) insertarFuente(base, nombre, tipo string, bytes int64, frags []st
 		}
 		*deshacer = append(*deshacer, func() { _ = os.Remove(ruta) })
 		return guardarFragmentos(tx, id, 0, frags)
-	}, nil, nil, []string{base})
+	}, nil, nil)
 	if err != nil {
 		return Fuente{}, err
 	}
-	return Fuente{ID: strconv.FormatInt(id, 10), Base: base, Nombre: nombre, Tipo: tipo,
+	return Fuente{ID: strconv.FormatInt(id, 10), Nombre: nombre, Formato: formato, Tipo: alcance,
 		Creado: creado, Fragmentos: len(frags), Bytes: bytes}, nil
 }
 
@@ -233,7 +237,7 @@ func limpiarNota(s string) string {
 // fragmentosDeTexto trocea el texto de una fuente. Las notas se trocean de a una (están separadas por
 // separadorNotas), igual que cuando se agregaron.
 func fragmentosDeTexto(tipo, texto string) []string {
-	if tipo != TipoNota {
+	if tipo != formatoNota {
 		return trocear(texto)
 	}
 	var out []string

@@ -30,8 +30,11 @@ type asistenteFalso struct {
 	prompts       []ia.Prompt
 	promptGeneral string
 	porChat       map[string]string
-	// notasRecibidas guarda las notas de cada ResponderPersonal (notas_test.go).
+	// notasRecibidas guarda las notas de cada consulta (notas_test.go).
 	notasRecibidas [][]ia.Nota
+	// herramientasRecibidas guarda las herramientas ofrecidas en cada consulta; accion es lo que la IA "pide".
+	herramientasRecibidas [][]string
+	accion                *ia.Accion
 }
 
 func (a *asistenteFalso) Responder(_ context.Context, chat, usuario, nombre, texto string) (string, error) {

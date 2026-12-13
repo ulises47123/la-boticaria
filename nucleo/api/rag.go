@@ -1,90 +1,49 @@
-// Rutas de "Mis notas" (RAG): bases de notas, asignación por chat, fuentes, notas y la prueba de una
-// pregunta. Todas pasan por sinRAG: sin la base abierta responden 503.
+// Rutas de "Mis notas": activar, subir fuentes, escribir notas, cambiar el tipo de una fuente y borrarla. Todas
+// pasan por sinRAG: sin la base abierta responden 503.
 package api
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"io"
-	"log"
 	"mime/multipart"
 	"net/http"
 	"strings"
 	"time"
-
-	"laboticaria/nucleo/ia"
 )
 
-// Límites del RAG (los mismos que muestra el panel).
+// Límites de "Mis notas" (los mismos que muestra el panel).
 const (
-	maxArchivoRAG    = 10 << 20  // por archivo
-	maxPeticionRAG   = 100 << 20 // todo el formulario de una subida
-	maxTextoNotaRAG  = 4000
-	maxNombreBaseRAG = 60
-	maxPreguntaRAG   = 400
-	usuarioPruebaRAG = "panel"
-	nombrePruebaRAG  = "vos"
-	topKMaximoRAG    = 10
-	maxArchivosRAG   = 20
-	cuerpoConfigRAG  = 16 << 10
+	maxArchivoRAG   = 10 << 20  // por archivo
+	maxPeticionRAG  = 100 << 20 // todo el formulario de una subida
+	maxTextoNotaRAG = 4000
+	maxArchivosRAG  = 20
+	cuerpoConfigRAG = 16 << 10
+	// limiteAvisoRAG es el total de caracteres a partir del cual el panel avisa (igual que rag.LimiteAviso).
+	limiteAvisoRAG = 40000
+	textoAvisoRAG  = "Tenés muchas notas; la IA solo verá las partes que coincidan con la pregunta."
 )
 
-// AjustesNotas son los ajustes generales de "Mis notas" (config del RAG sin bases ni asignaciones).
-type AjustesNotas struct {
-	Activo           bool
-	TopK             int
-	ClaveEmbeddings  string
-	ModeloEmbeddings string
+// Notas es lo que la API necesita de "Mis notas". Lo implementa el puente de main.go sobre el paquete rag.
+type Notas interface {
+	Activo() bool
+	Ajustar(activo bool) error
+	Fuentes() []FuenteNotas
+	Caracteres() int
+	Importar(tipo, nombre string, datos []byte) (FuenteNotas, error)
+	AgregarNota(tipo, texto string) (FuenteNotas, error)
+	CambiarTipo(id, tipo string) error
+	Borrar(id string) error
 }
 
-// BaseNotas es una base de notas (colección de fuentes).
-type BaseNotas struct {
-	ID     string
-	Nombre string
-}
-
-// ChatBase es un chat con su base asignada. Nombre es el nombre del chat recordado (puede ir vacío).
-type ChatBase struct {
-	Chat   string
-	Base   string
-	Nombre string
-}
-
-// FuenteNotas es una fuente indexada: un archivo, o las notas sueltas (tipo "nota").
+// FuenteNotas es una fuente: un archivo, o las notas sueltas (formato "nota"). Tipo es personal o publica.
 type FuenteNotas struct {
 	ID         string
 	Nombre     string
+	Formato    string
 	Tipo       string
-	Base       string
 	Creado     time.Time
 	Fragmentos int
 	Bytes      int64
-}
-
-// HallazgoNotas es un fragmento encontrado para una pregunta.
-type HallazgoNotas struct {
-	FuenteID string
-	Fuente   string
-	Texto    string
-	Puntaje  float64
-}
-
-// Notas es lo que la API necesita del RAG. Lo implementa el puente de main.go sobre el paquete rag.
-type Notas interface {
-	Config() AjustesNotas
-	Ajustar(a AjustesNotas) error
-	Bases() []BaseNotas
-	ChatsConBase() []ChatBase
-	CrearBase(nombre string) (BaseNotas, error)
-	RenombrarBase(id, nombre string) error
-	BorrarBase(id string) error
-	AsignarBase(chat, base, nombreChat string) error
-	Fuentes(base string) []FuenteNotas
-	Importar(base, nombre string, datos []byte) (FuenteNotas, error)
-	AgregarNota(base, texto string) (FuenteNotas, error)
-	Borrar(fuenteID string) error
-	Buscar(ctx context.Context, base, pregunta string, ahora time.Time) ([]HallazgoNotas, error)
 }
 
 // sinRAG responde 503 si "Mis notas" no se pudo abrir (revisá la carpeta rag).
@@ -100,55 +59,41 @@ func (s *servidor) sinRAG(h http.HandlerFunc) http.HandlerFunc {
 
 // vistaRAG es GET /rag. Los nombres de campo son los que usa panel.js.
 type vistaRAG struct {
-	Activo           bool             `json:"activo"`
-	TopK             int              `json:"top_k"`
-	ClaveEmbeddings  string           `json:"clave_embeddings"`
-	ModeloEmbeddings string           `json:"modelo_embeddings"`
-	Bases            []vistaBase      `json:"bases"`
-	Chats            []vistaChatBase  `json:"chats"`
-	Fuentes          []vistaFuenteRAG `json:"fuentes"`
-}
-
-type vistaBase struct {
-	ID      string `json:"id"`
-	Nombre  string `json:"nombre"`
-	Fuentes int    `json:"fuentes"`
-}
-
-type vistaChatBase struct {
-	Chat   string `json:"chat"`
-	Base   string `json:"base"`
-	Nombre string `json:"nombre"`
+	Activo          bool             `json:"activo"`
+	Fuentes         []vistaFuenteRAG `json:"fuentes"`
+	TotalCaracteres int              `json:"total_caracteres"`
+	Aviso           string           `json:"aviso"`
 }
 
 type vistaFuenteRAG struct {
 	ID         string `json:"id"`
 	Nombre     string `json:"nombre"`
+	Formato    string `json:"formato"`
 	Tipo       string `json:"tipo"`
-	Base       string `json:"base"`
 	Creado     string `json:"creado"`
 	Fragmentos int    `json:"fragmentos"`
 	Bytes      int64  `json:"bytes"`
 }
 
 func aVistaFuente(f FuenteNotas) vistaFuenteRAG {
-	return vistaFuenteRAG{ID: f.ID, Nombre: f.Nombre, Tipo: f.Tipo, Base: f.Base,
+	return vistaFuenteRAG{ID: f.ID, Nombre: f.Nombre, Formato: f.Formato, Tipo: f.Tipo,
 		Creado: f.Creado.Format(time.RFC3339), Fragmentos: f.Fragmentos, Bytes: f.Bytes}
 }
 
-// vistaDeRAG arma GET /rag: ajustes, bases (con cuántas fuentes tienen), asignaciones y todas las fuentes.
+// tipoValido dice si el tipo es personal o publica. Vacío cuenta como personal (lo decide el paquete).
+func tipoValido(t string) bool {
+	return t == "" || t == "personal" || t == "publica"
+}
+
+// vistaDeRAG arma GET /rag: si está encendido, las fuentes con su tipo, el total de caracteres y el aviso.
 func (s *servidor) vistaDeRAG() vistaRAG {
-	a := s.notas.Config()
-	v := vistaRAG{Activo: a.Activo, TopK: a.TopK, ClaveEmbeddings: a.ClaveEmbeddings, ModeloEmbeddings: a.ModeloEmbeddings,
-		Bases: []vistaBase{}, Chats: []vistaChatBase{}, Fuentes: []vistaFuenteRAG{}}
-	for _, base := range s.notas.Bases() {
-		v.Bases = append(v.Bases, vistaBase{ID: base.ID, Nombre: base.Nombre, Fuentes: len(s.notas.Fuentes(base.ID))})
-	}
-	for _, c := range s.notas.ChatsConBase() {
-		v.Chats = append(v.Chats, vistaChatBase{Chat: c.Chat, Base: c.Base, Nombre: c.Nombre})
-	}
-	for _, f := range s.notas.Fuentes("") {
+	v := vistaRAG{Activo: s.notas.Activo(), Fuentes: []vistaFuenteRAG{}}
+	for _, f := range s.notas.Fuentes() {
 		v.Fuentes = append(v.Fuentes, aVistaFuente(f))
+	}
+	v.TotalCaracteres = s.notas.Caracteres()
+	if v.TotalCaracteres > limiteAvisoRAG {
+		v.Aviso = textoAvisoRAG
 	}
 	return v
 }
@@ -157,96 +102,27 @@ func (s *servidor) vistaDeRAG() vistaRAG {
 func (s *servidor) rutasRAG() {
 	mux := s.mux
 
-	// GET /rag: ajustes, bases, chats con base y fuentes.
+	// GET /rag: activo, fuentes con su tipo, total de caracteres y aviso.
 	mux.HandleFunc("GET /rag", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
 		escribirJSON(w, http.StatusOK, s.vistaDeRAG())
 	}))
 
-	// PUT /rag {activo, top_k, clave_embeddings, modelo_embeddings}: cambia los ajustes generales.
+	// PUT /rag {activo}: enciende o apaga "Mis notas".
 	mux.HandleFunc("PUT /rag", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
 		var c struct {
-			Activo           bool   `json:"activo"`
-			TopK             int    `json:"top_k"`
-			ClaveEmbeddings  string `json:"clave_embeddings"`
-			ModeloEmbeddings string `json:"modelo_embeddings"`
+			Activo bool `json:"activo"`
 		}
 		if !leerJSON(w, r, cuerpoConfigRAG, &c) {
 			return
 		}
-		if c.TopK < 1 || c.TopK > topKMaximoRAG {
-			escribirError(w, http.StatusBadRequest, fmt.Sprintf("Los fragmentos por respuesta van de 1 a %d.", topKMaximoRAG))
-			return
-		}
-		if err := s.notas.Ajustar(AjustesNotas{Activo: c.Activo, TopK: c.TopK,
-			ClaveEmbeddings: strings.TrimSpace(c.ClaveEmbeddings), ModeloEmbeddings: strings.TrimSpace(c.ModeloEmbeddings)}); err != nil {
+		if err := s.notas.Ajustar(c.Activo); err != nil {
 			escribirError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		escribirJSON(w, http.StatusOK, s.vistaDeRAG())
 	}))
 
-	// POST /rag/bases {nombre} -> {id, nombre}
-	mux.HandleFunc("POST /rag/bases", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
-		var c struct {
-			Nombre string `json:"nombre"`
-		}
-		if !leerJSON(w, r, cuerpoConfigRAG, &c) {
-			return
-		}
-		base, err := s.notas.CrearBase(strings.TrimSpace(c.Nombre))
-		if err != nil {
-			escribirError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		escribirJSON(w, http.StatusOK, map[string]any{"id": base.ID, "nombre": base.Nombre})
-	}))
-
-	// PUT /rag/bases/{id} {nombre}: renombra una base.
-	mux.HandleFunc("PUT /rag/bases/{id}", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
-		var c struct {
-			Nombre string `json:"nombre"`
-		}
-		if !leerJSON(w, r, cuerpoConfigRAG, &c) {
-			return
-		}
-		if err := s.notas.RenombrarBase(r.PathValue("id"), strings.TrimSpace(c.Nombre)); err != nil {
-			escribirError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		escribirJSON(w, http.StatusOK, s.vistaDeRAG())
-	}))
-
-	// DELETE /rag/bases/{id}: borra la base con sus fuentes (la base personal no se borra).
-	mux.HandleFunc("DELETE /rag/bases/{id}", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
-		if err := s.notas.BorrarBase(r.PathValue("id")); err != nil {
-			escribirError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		escribirJSON(w, http.StatusOK, s.vistaDeRAG())
-	}))
-
-	// PUT /rag/chat {chat, base, nombre}: asigna la base al chat ("" la quita).
-	mux.HandleFunc("PUT /rag/chat", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
-		var c struct {
-			Chat   string `json:"chat"`
-			Base   string `json:"base"`
-			Nombre string `json:"nombre"`
-		}
-		if !leerJSON(w, r, cuerpoConfigRAG, &c) {
-			return
-		}
-		if strings.TrimSpace(c.Chat) == "" {
-			escribirError(w, http.StatusBadRequest, "Falta el chat.")
-			return
-		}
-		if err := s.notas.AsignarBase(strings.TrimSpace(c.Chat), c.Base, strings.TrimSpace(c.Nombre)); err != nil {
-			escribirError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		escribirJSON(w, http.StatusOK, s.vistaDeRAG())
-	}))
-
-	// POST /rag/fuentes (multipart: campo "base" y uno o varios "archivo", de hasta 10 MB c/u).
+	// POST /rag/fuentes (multipart: campo "tipo" y uno o varios "archivo", de hasta 10 MB c/u).
 	// Responde 200 {importadas, errores}; si ninguno entró, 400.
 	mux.HandleFunc("POST /rag/fuentes", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxPeticionRAG)
@@ -263,7 +139,11 @@ func (s *servidor) rutasRAG() {
 			escribirError(w, http.StatusBadRequest, fmt.Sprintf("Como máximo %d archivos por vez.", maxArchivosRAG))
 			return
 		}
-		base := strings.TrimSpace(r.FormValue("base"))
+		tipo := strings.TrimSpace(r.FormValue("tipo"))
+		if !tipoValido(tipo) {
+			escribirError(w, http.StatusBadRequest, "El tipo tiene que ser personal o publica.")
+			return
+		}
 		importadas := []vistaFuenteRAG{}
 		errores := []map[string]string{}
 		for _, fh := range archivos {
@@ -276,7 +156,7 @@ func (s *servidor) rutasRAG() {
 				errores = append(errores, map[string]string{"archivo": fh.Filename, "error": "No pude leer el archivo."})
 				continue
 			}
-			f, err := s.notas.Importar(base, fh.Filename, datos)
+			f, err := s.notas.Importar(tipo, fh.Filename, datos)
 			if err != nil {
 				errores = append(errores, map[string]string{"archivo": fh.Filename, "error": err.Error()})
 				continue
@@ -290,11 +170,11 @@ func (s *servidor) rutasRAG() {
 		escribirJSON(w, http.StatusOK, map[string]any{"importadas": importadas, "errores": errores})
 	}))
 
-	// POST /rag/nota {texto, base} -> fuente "Notas de WhatsApp" o la nota agregada.
+	// POST /rag/nota {texto, tipo} -> la fuente de notas del tipo, con la nota agregada.
 	mux.HandleFunc("POST /rag/nota", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
 		var c struct {
 			Texto string `json:"texto"`
-			Base  string `json:"base"`
+			Tipo  string `json:"tipo"`
 		}
 		if !leerJSON(w, r, cuerpoConfigRAG, &c) {
 			return
@@ -308,12 +188,37 @@ func (s *servidor) rutasRAG() {
 			escribirError(w, http.StatusBadRequest, "La nota puede tener hasta 4000 caracteres.")
 			return
 		}
-		f, err := s.notas.AgregarNota(strings.TrimSpace(c.Base), texto)
+		tipo := strings.TrimSpace(c.Tipo)
+		if !tipoValido(tipo) {
+			escribirError(w, http.StatusBadRequest, "El tipo tiene que ser personal o publica.")
+			return
+		}
+		f, err := s.notas.AgregarNota(tipo, texto)
 		if err != nil {
 			escribirError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		escribirJSON(w, http.StatusOK, aVistaFuente(f))
+	}))
+
+	// PUT /rag/fuentes/{id} {tipo}: pasa la fuente a personal o publica.
+	mux.HandleFunc("PUT /rag/fuentes/{id}", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
+		var c struct {
+			Tipo string `json:"tipo"`
+		}
+		if !leerJSON(w, r, cuerpoConfigRAG, &c) {
+			return
+		}
+		tipo := strings.TrimSpace(c.Tipo)
+		if tipo != "personal" && tipo != "publica" {
+			escribirError(w, http.StatusBadRequest, "El tipo tiene que ser personal o publica.")
+			return
+		}
+		if err := s.notas.CambiarTipo(r.PathValue("id"), tipo); err != nil {
+			escribirError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		escribirJSON(w, http.StatusOK, s.vistaDeRAG())
 	}))
 
 	// DELETE /rag/fuentes/{id}
@@ -323,59 +228,6 @@ func (s *servidor) rutasRAG() {
 			return
 		}
 		escribirJSON(w, http.StatusOK, map[string]any{"ok": true})
-	}))
-
-	// POST /rag/probar {pregunta, base} -> {hallazgos, respuesta}. Llama a la IA como lo haría el bot,
-	// pero sin mandar nada por WhatsApp.
-	mux.HandleFunc("POST /rag/probar", s.sinRAG(func(w http.ResponseWriter, r *http.Request) {
-		var c struct {
-			Pregunta string `json:"pregunta"`
-			Base     string `json:"base"`
-		}
-		if !leerJSON(w, r, cuerpoConfigRAG, &c) {
-			return
-		}
-		pregunta := strings.TrimSpace(c.Pregunta)
-		if pregunta == "" {
-			escribirError(w, http.StatusBadRequest, "Escribí una pregunta primero.")
-			return
-		}
-		if len([]rune(pregunta)) > maxPreguntaRAG {
-			escribirError(w, http.StatusBadRequest, "La pregunta puede tener hasta 400 caracteres.")
-			return
-		}
-		base := strings.TrimSpace(c.Base)
-		hallazgos, err := s.notas.Buscar(r.Context(), base, pregunta, time.Now())
-		if err != nil {
-			log.Printf("[api] POST /rag/probar: %v", err)
-			escribirError(w, http.StatusInternalServerError, "No pude buscar en tus notas.")
-			return
-		}
-		notas := make([]ia.Nota, 0, len(hallazgos))
-		vista := make([]map[string]any, 0, len(hallazgos))
-		for _, h := range hallazgos {
-			notas = append(notas, ia.Nota{Fuente: h.Fuente, Texto: h.Texto})
-			vista = append(vista, map[string]any{"fuente_id": h.FuenteID, "fuente": h.Fuente, "texto": h.Texto, "puntaje": h.Puntaje})
-		}
-		// Los fragmentos se devuelven aunque la IA falle (por ejemplo sin clave): así se puede revisar la búsqueda
-		// sola. El motivo va en "error_ia" y la respuesta queda vacía.
-		if s.ia == nil {
-			escribirJSON(w, http.StatusOK, map[string]any{"hallazgos": vista, "respuesta": "", "error_ia": "La IA no está disponible en esta versión."})
-			return
-		}
-		respuesta, err := s.ia.ResponderPersonal(r.Context(), "", usuarioPruebaRAG, nombrePruebaRAG, pregunta, notas)
-		if err != nil {
-			motivo := "No pude responder ahora."
-			var propio ia.ErrorUsuario
-			if errors.As(err, &propio) {
-				motivo = propio.Texto
-			} else {
-				log.Printf("[api] POST /rag/probar IA: %v", err)
-			}
-			escribirJSON(w, http.StatusOK, map[string]any{"hallazgos": vista, "respuesta": "", "error_ia": motivo})
-			return
-		}
-		escribirJSON(w, http.StatusOK, map[string]any{"hallazgos": vista, "respuesta": respuesta})
 	}))
 }
 

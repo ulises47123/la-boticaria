@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -72,6 +73,18 @@ func resolverEnlace(ctx context.Context, enlace string) enlaceResuelto {
 			conTipo = false
 			continue
 		}
+		if esPaginaGoogleShare(u) {
+			// Desde dic. 2026 share.google lleva a google.com/share.google?q=..., una página «Google Image
+			// Result» (200, sin redirección) que trae adentro el enlace de la publicación.
+			destino, err := destinoEnPaginaGoogle(ctx, res.url)
+			if err != nil || destino == "" {
+				log.Printf("descargas: no encontré el destino en la página de Google: %v", err)
+				break
+			}
+			res.url = destino
+			conTipo = false
+			continue
+		}
 		if !esAcortador(u) {
 			break
 		}
@@ -90,6 +103,78 @@ func resolverEnlace(ctx context.Context, enlace string) enlaceResuelto {
 		}
 	}
 	return res
+}
+
+// textoBloqueoGoogle se muestra cuando Google frena los pedidos con su página de verificación (/sorry).
+const textoBloqueoGoogle = "Google está frenando ese enlace por ahora (pide verificar que no sos un robot). " +
+	"Probá de nuevo en unos minutos, o mandá el enlace directo de la publicación."
+
+// esBloqueoGoogle dice si el enlace terminó en la página de verificación de Google (demasiados pedidos).
+func esBloqueoGoogle(enlace string) bool {
+	u, err := url.Parse(enlace)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	esGoogle := strings.HasPrefix(host, "google.") || strings.HasPrefix(host, "www.google.") || strings.HasPrefix(host, "ipv4.google.") || strings.HasPrefix(host, "ipv6.google.")
+	return esGoogle && strings.HasPrefix(u.Path, "/sorry")
+}
+
+// esPaginaGoogleShare dice si el enlace es la página intermedia de share.google en google.com.
+func esPaginaGoogleShare(u *url.URL) bool {
+	host := strings.ToLower(u.Hostname())
+	esGoogle := strings.HasPrefix(host, "google.") || strings.HasPrefix(host, "www.google.")
+	return esGoogle && u.Path == "/share.google" && u.Query().Get("q") != ""
+}
+
+// reDestinoGoogle reconoce enlaces de publicaciones de los sitios que el bot sabe bajar.
+var reDestinoGoogle = regexp.MustCompile(`https?://(?:www\.|m\.|vm\.|vt\.)?(?:` +
+	`tiktok\.com/@[\w.\-]+/(?:video|photo)/\d+|` +
+	`instagram\.com/(?:p|reel|reels|tv)/[\w\-]+|` +
+	`(?:facebook\.com|fb\.watch)/[^\s"'<>\\]+|` +
+	`(?:x|twitter)\.com/\w+/status/\d+|` +
+	`youtube\.com/(?:watch\?v=|shorts/)[\w\-]+|youtu\.be/[\w\-]+|` +
+	`pinterest\.[a-z.]+/pin/\d+)`)
+
+// reImgrefurl saca imgrefurl=... de los enlaces a /imgres que traiga la página.
+var reImgrefurl = regexp.MustCompile(`imgrefurl=([^&"'<>\s]+)`)
+
+// destinoEnPaginaGoogle lee la página intermedia de Google (como mucho maximoPagina bytes) y devuelve el
+// primer enlace de publicación que encuentre; si no hay, el imgrefurl de algún /imgres.
+func destinoEnPaginaGoogle(ctx context.Context, enlace string) (string, error) {
+	u, err := url.Parse(enlace)
+	if err != nil {
+		return "", err
+	}
+	if err := verificarDestino(u); err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, enlace, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", uaNavegador)
+	resp, err := clienteConTimeout(tiempoResolver).Do(req)
+	if err != nil {
+		return "", errors.New(motivoRed(err))
+	}
+	defer resp.Body.Close()
+	cuerpo, err := io.ReadAll(io.LimitReader(resp.Body, maximoPagina))
+	if err != nil {
+		return "", errors.New(motivoRed(err))
+	}
+	html := strings.ReplaceAll(string(cuerpo), "&amp;", "&")
+	html = strings.ReplaceAll(html, `\u0026`, "&")
+	html = strings.ReplaceAll(html, `\/`, "/")
+	if m := reDestinoGoogle.FindString(html); m != "" {
+		return m, nil
+	}
+	if m := reImgrefurl.FindStringSubmatch(html); m != nil {
+		if d, err := url.QueryUnescape(m[1]); err == nil && esHTTP(d) {
+			return d, nil
+		}
+	}
+	return "", errors.New("la página no trae ningún enlace conocido")
 }
 
 // limpiarRastreo quita los parámetros de seguimiento de la URL.

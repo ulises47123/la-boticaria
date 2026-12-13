@@ -55,7 +55,7 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 			alias = []string{comandoMica}
 		}
 		out = append(out, ayuda.Comando{Nombre: strings.ToLower(nombre), Alias: alias,
-			Descripcion: "Pregúntale algo a " + nombre + ".", Categoria: "basicos"})
+			Descripcion: "Pregúntale algo a " + nombre + ". También puede: anotar, buscar música, hacer stickers y bajar links si se lo pedís.", Categoria: "basicos"})
 	}
 	if admin {
 		out = append(out,
@@ -63,10 +63,7 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 			ayuda.Comando{Nombre: "bot off", Alias: []string{"botoff"}, Descripcion: "Apaga el bot: no responde a nadie hasta que lo prendas.", Categoria: "basicos"})
 	}
 	if admin && b.notasActivas() {
-		nombre := strings.ToLower(b.nombreBot())
-		out = append(out,
-			ayuda.Comando{Nombre: "nota", Descripcion: "Agrega una nota a la base de notas de este chat (solo vos).", Uso: "<texto>", Categoria: "avanzadas"},
-			ayuda.Comando{Nombre: nombre + " base", Descripcion: "Muestra o asigna la base de notas de este chat.", Uso: "<nombre>", Categoria: "avanzadas"})
+		out = append(out, ayuda.Comando{Nombre: "nota", Descripcion: "Guarda una nota en Mis notas (solo vos). Con «publica», la puede consultar cualquiera.", Uso: "[publica] <texto>", Categoria: "avanzadas"})
 	}
 	if b.juegos != nil {
 		for _, info := range juegos.Lista() {

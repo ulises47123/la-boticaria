@@ -15,25 +15,48 @@ import (
 	"unicode/utf8"
 )
 
+// versionRespaldo es la versión de fuentes.json que se escribe. La 1 (con bases) también se lee.
+const versionRespaldo = 2
+
 // envFuentes es la forma de fuentes.json dentro del respaldo.
 type envFuentes struct {
 	Version int              `json:"version"`
 	Fuentes []fuenteRespaldo `json:"fuentes"`
 }
 
+// fuenteRespaldo es una fuente en fuentes.json. En la versión 1, Tipo era el formato y había Base; ahora Formato
+// y Tipo (personal o publica). Un respaldo viejo queda todo como personal.
 type fuenteRespaldo struct {
-	ID     string `json:"id"`
-	Base   string `json:"base"`
-	Nombre string `json:"nombre"`
-	Tipo   string `json:"tipo"`
-	Creado string `json:"creado"`
-	Bytes  int64  `json:"bytes"`
+	ID      string `json:"id"`
+	Base    string `json:"base,omitempty"`
+	Nombre  string `json:"nombre"`
+	Formato string `json:"formato,omitempty"`
+	Tipo    string `json:"tipo"`
+	Creado  string `json:"creado"`
+	Bytes   int64  `json:"bytes"`
 }
 
-var tiposFuente = map[string]bool{"txt": true, "md": true, "csv": true, "json": true, "pdf": true, "docx": true, "nota": true}
+// formatos son los formatos que puede tener una fuente.
+var formatos = map[string]bool{"txt": true, "md": true, "csv": true, "json": true, "pdf": true, "docx": true, formatoNota: true}
 
-// Exportar escribe un zip con todas las bases: rag.json (configuración, con las bases y las asignaciones),
-// fuentes.json (cada fuente con su base) y textos/<id>.txt (el texto extraído de cada una).
+// formatoYTipo saca el formato y el tipo de una fuente del respaldo, sea de la versión que sea.
+func formatoYTipo(f fuenteRespaldo) (string, string, error) {
+	if f.Formato == "" {
+		// Versión 1: Tipo era el formato y todo era personal.
+		if !formatos[f.Tipo] {
+			return "", "", errors.New("El respaldo de Mis notas tiene una fuente con datos no válidos.")
+		}
+		return f.Tipo, AlcancePersonal, nil
+	}
+	alcance, err := validarAlcance(f.Tipo)
+	if err != nil || !formatos[f.Formato] {
+		return "", "", errors.New("El respaldo de Mis notas tiene una fuente con datos no válidos.")
+	}
+	return f.Formato, alcance, nil
+}
+
+// Exportar escribe un zip con la configuración (rag.json), la lista de fuentes con su tipo (fuentes.json) y el
+// texto extraído de cada una (textos/<id>.txt).
 func (b *Base) Exportar(w io.Writer) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -45,29 +68,18 @@ func (b *Base) Exportar(w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rows, err := conn.Query("SELECT id, base_id, nombre, tipo, creado, bytes FROM fuentes ORDER BY id")
+	fuentes, err := listarFuentes(conn)
 	if err != nil {
 		return err
 	}
-	var lista []fuenteRespaldo
-	for rows.Next() {
-		var id, creado, bytes int64
-		var base, nombre, tipo string
-		if err := rows.Scan(&id, &base, &nombre, &tipo, &creado, &bytes); err != nil {
-			rows.Close()
-			return err
-		}
+	lista := make([]fuenteRespaldo, 0, len(fuentes))
+	for _, f := range fuentes {
 		lista = append(lista, fuenteRespaldo{
-			ID: strconv.FormatInt(id, 10), Base: base, Nombre: nombre, Tipo: tipo,
-			Creado: time.UnixMilli(creado).Format(time.RFC3339Nano), Bytes: bytes,
+			ID: f.ID, Nombre: f.Nombre, Formato: f.Formato, Tipo: f.Tipo,
+			Creado: f.Creado.Format(time.RFC3339Nano), Bytes: f.Bytes,
 		})
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	rows.Close()
-	datosFuentes, err := serializar(envFuentes{Version: 1, Fuentes: lista})
+	datosFuentes, err := serializar(envFuentes{Version: versionRespaldo, Fuentes: lista})
 	if err != nil {
 		return err
 	}
@@ -105,9 +117,9 @@ func mustID(s string) int64 {
 	return id
 }
 
-// ImportarRespaldo reemplaza todo el RAG por el contenido de un respaldo (claves = nombres del zip sin el
-// prefijo de carpeta: "rag.json", "fuentes.json", "textos/<id>.txt"). Valida todo antes de tocar nada, y
-// reindexa: si algo falla, queda como estaba.
+// ImportarRespaldo reemplaza todo "Mis notas" por el contenido de un respaldo (claves = nombres del zip sin el
+// prefijo de carpeta: "rag.json", "fuentes.json", "textos/<id>.txt"). Acepta respaldos de la versión con bases
+// (todo queda como personal). Valida todo antes de tocar nada, y reindexa: si algo falla, queda como estaba.
 func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 	cfg := configPorDefecto()
 	if d, ok := archivos["rag.json"]; ok {
@@ -124,7 +136,7 @@ func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 		return errors.New("El respaldo de Mis notas no tiene fuentes.json.")
 	}
 	var env envFuentes
-	if err := json.Unmarshal(d, &env); err != nil || env.Version != 1 {
+	if err := json.Unmarshal(d, &env); err != nil || env.Version < 1 || env.Version > versionRespaldo {
 		return errors.New("El respaldo de Mis notas tiene una lista de fuentes que no se puede leer.")
 	}
 	if len(env.Fuentes) > MaxFuentes {
@@ -132,19 +144,19 @@ func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 	}
 
 	type fuenteNueva struct {
-		base, nombre, tipo, texto string
-		creado                    time.Time
-		bytes                     int64
-		frags                     []string
+		nombre, formato, alcance, texto string
+		creado                          time.Time
+		bytes                           int64
+		frags                           []string
 	}
 	var nuevas []fuenteNueva
 	total := 0
 	for _, f := range env.Fuentes {
-		base := resolverBase(f.Base)
-		if _, ok := buscarBase(nc, base); !ok {
-			return errors.New("El respaldo de Mis notas tiene fuentes de una base que no existe.")
+		formato, alcance, err := formatoYTipo(f)
+		if err != nil {
+			return err
 		}
-		if strings.TrimSpace(f.Nombre) == "" || !tiposFuente[f.Tipo] {
+		if strings.TrimSpace(f.Nombre) == "" {
 			return errors.New("El respaldo de Mis notas tiene una fuente con datos no válidos.")
 		}
 		crudo, ok := archivos["textos/"+f.ID+".txt"]
@@ -155,7 +167,7 @@ func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 			return fmt.Errorf("El texto de «%s» en el respaldo no es UTF-8 válido.", f.Nombre)
 		}
 		texto := string(crudo)
-		frags := fragmentosDeTexto(f.Tipo, texto)
+		frags := fragmentosDeTexto(formato, texto)
 		if len(frags) == 0 {
 			return fmt.Errorf("«%s» no tiene texto en el respaldo.", f.Nombre)
 		}
@@ -164,7 +176,7 @@ func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 		if err != nil {
 			creado = time.Now()
 		}
-		nuevas = append(nuevas, fuenteNueva{base: base, nombre: f.Nombre, tipo: f.Tipo, texto: texto,
+		nuevas = append(nuevas, fuenteNueva{nombre: f.Nombre, formato: formato, alcance: alcance, texto: texto,
 			creado: creado, bytes: f.Bytes, frags: frags})
 	}
 	if total > MaxFragmentos {
@@ -177,20 +189,9 @@ func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 	if err != nil {
 		return err
 	}
-	afectadas := map[string]bool{}
-	for _, bi := range nc.Bases {
-		afectadas[bi.ID] = true
-	}
-	for _, bi := range b.cfg.Bases {
-		afectadas[bi.ID] = true
-	}
 	viejas, err := b.rutasDeTodas(conn)
 	if err != nil {
 		return err
-	}
-	var ids []string
-	for id := range afectadas {
-		ids = append(ids, id)
 	}
 	err = b.aplicar(func(tx *sql.Tx, deshacer *[]func()) error {
 		for _, q := range []string{"DELETE FROM vectores", "DELETE FROM fragmentos", "DELETE FROM fuentes"} {
@@ -199,8 +200,8 @@ func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 			}
 		}
 		for _, n := range nuevas {
-			res, err := tx.Exec("INSERT INTO fuentes(base_id, nombre, tipo, creado, bytes) VALUES(?,?,?,?,?)",
-				n.base, n.nombre, n.tipo, n.creado.UnixMilli(), n.bytes)
+			res, err := tx.Exec("INSERT INTO fuentes(nombre, formato, alcance, creado, bytes) VALUES(?,?,?,?,?)",
+				n.nombre, n.formato, n.alcance, n.creado.UnixMilli(), n.bytes)
 			if err != nil {
 				return err
 			}
@@ -218,15 +219,13 @@ func (b *Base) ImportarRespaldo(archivos map[string][]byte) error {
 			}
 		}
 		return nil
-	}, &nc, viejas, ids)
+	}, &nc, viejas)
 	if err != nil {
 		return err
 	}
 	// El índice se reconstruye ahora, para que un problema salga aquí y no en la primera pregunta.
-	for _, bi := range nc.Bases {
-		if _, err := b.indiceDe(bi.ID); err != nil {
-			log.Printf("rag: no pude reindexar una base tras importar: %v", err)
-		}
+	if _, err := b.indiceDe(); err != nil {
+		log.Printf("rag: no pude reindexar tras importar: %v", err)
 	}
 	return nil
 }

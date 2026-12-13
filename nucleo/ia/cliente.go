@@ -29,9 +29,28 @@ func (f *fallo) Error() string { return f.motivo }
 type respuestaChat struct {
 	Choices []struct {
 		Message struct {
-			Content string `json:"content"`
+			Content   string      `json:"content"`
+			ToolCalls []llamadaOA `json:"tool_calls"`
 		} `json:"message"`
 	} `json:"choices"`
+}
+
+// llamadaOA es una llamada a herramienta en formato OpenAI. Los argumentos vienen como texto JSON.
+type llamadaOA struct {
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+// errSinTools marca que el proveedor (o el modelo) no acepta el campo tools: se reintenta sin herramientas.
+var errSinTools = errors.New("el proveedor no acepta herramientas")
+
+// mencionaTools dice si el cuerpo de un error habla de tools, tool_choice o function (y por eso el reintento
+// sin herramientas). El cuerpo nunca se devuelve ni se guarda.
+func mencionaTools(datos []byte) bool {
+	t := strings.ToLower(string(datos))
+	return strings.Contains(t, "tool") || strings.Contains(t, "function")
 }
 
 func (m *Motor) urlBaseDe(cl Clave) (string, error) {
@@ -139,32 +158,49 @@ func (m *Motor) esperaRetry(h string) time.Duration {
 
 const pausaPorDefecto = 60 * time.Second
 
-// llamarProveedor hace una consulta de chat con una clave. Devuelve el texto ya limpio o un *fallo.
-func (m *Motor) llamarProveedor(ctx context.Context, cl Clave, mensajes []mensaje, maxTokens int, temp float64) (string, error) {
-	status, datos, cab, err := m.pedir(ctx, cl, http.MethodPost, "/chat/completions", map[string]any{
+// salidaChat es lo que trae una consulta de chat: el contenido sin limpiar y la primera llamada a herramienta
+// (las demás se ignoran). Ninguna de las dos cosas trae la clave.
+type salidaChat struct {
+	contenido string
+	llamada   *llamadaOA
+}
+
+// pedirChat hace una consulta de chat con una clave. Con herramientas (no vacías) manda tools y
+// tool_choice "auto". Si el proveedor rechaza el campo tools, devuelve errSinTools (sin fallo ni pausa).
+func (m *Motor) pedirChat(ctx context.Context, cl Clave, mensajes []mensaje, maxTokens int, temp float64, herramientas []map[string]any) (salidaChat, error) {
+	cuerpo := map[string]any{
 		"model":       cl.Modelo,
 		"messages":    mensajes,
 		"max_tokens":  maxTokens,
 		"temperature": temp,
-	})
+	}
+	if len(herramientas) > 0 {
+		cuerpo["tools"] = herramientas
+		cuerpo["tool_choice"] = "auto"
+	}
+	status, datos, cab, err := m.pedir(ctx, cl, http.MethodPost, "/chat/completions", cuerpo)
 	if err != nil {
-		return "", err
+		return salidaChat{}, err
 	}
 	if status != http.StatusOK {
-		return "", m.clasificar(status, datos, cab)
+		if len(herramientas) > 0 && (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) && mencionaTools(datos) {
+			return salidaChat{}, errSinTools
+		}
+		return salidaChat{}, m.clasificar(status, datos, cab)
 	}
 	var r respuestaChat
 	if err := json.Unmarshal(datos, &r); err != nil {
-		return "", &fallo{motivo: "Respuesta ilegible del proveedor."}
+		return salidaChat{}, &fallo{motivo: "Respuesta ilegible del proveedor."}
 	}
 	if len(r.Choices) == 0 {
-		return "", &fallo{motivo: "Respuesta vacía del proveedor."}
+		return salidaChat{}, &fallo{motivo: "Respuesta vacía del proveedor."}
 	}
-	texto := limpiarRespuesta(r.Choices[0].Message.Content)
-	if texto == "" {
-		return "", &fallo{motivo: "Respuesta vacía del proveedor."}
+	msg := r.Choices[0].Message
+	s := salidaChat{contenido: msg.Content}
+	if len(msg.ToolCalls) > 0 {
+		s.llamada = &msg.ToolCalls[0]
 	}
-	return texto, nil
+	return s, nil
 }
 
 // validarProbe dice si la respuesta de ProbarClave sirve: 200 y con choices.

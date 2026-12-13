@@ -1,3 +1,7 @@
+> **REEMPLAZADO (12/12/2026):** este contrato (bases, varias bases por chat, embeddings y «Probar una pregunta») fue
+> reemplazado por `CONTRATO-RAG-2.md` («Mis notas simple» + herramientas de la IA). Lo que sigue es histórico: no
+> implementar.
+
 # Contrato: RAG personal ("Mis notas"), 1.3.0
 
 Pedido del usuario (12/12/2026): en Ajustes avanzados, una opción "RAG". La boticaria tiene una base de

@@ -6,75 +6,78 @@ import (
 )
 
 const (
-	// BasePersonal es la base que existe siempre y no se puede borrar.
-	BasePersonal = "personal"
-	// NombreBasePersonal es el nombre con que se muestra la base personal.
-	NombreBasePersonal = "Personal"
-	// NombreNotas es el nombre de la fuente donde se acumulan las notas de WhatsApp de cada base.
+	// AlcancePersonal es la fuente que solo se usa cuando el dueño pregunta en su chat «Yo». Es el tipo por defecto.
+	AlcancePersonal = "personal"
+	// AlcancePublica es la fuente que se usa en cualquier chat, para cualquiera que pregunte.
+	AlcancePublica = "publica"
+
+	// NombreNotas es el nombre de la fuente donde se acumulan las notas personales de WhatsApp.
 	NombreNotas = "Notas de WhatsApp"
-	// TipoNota es el tipo de las fuentes creadas con AgregarNota.
-	TipoNota = "nota"
+	// NombreNotasPublicas es el nombre de la fuente donde se acumulan las notas públicas de WhatsApp.
+	NombreNotasPublicas = "Notas de WhatsApp (públicas)"
+	// formatoNota es el formato de las fuentes creadas con AgregarNota.
+	formatoNota = "nota"
 
 	// MaxBytes es el tamaño máximo de un archivo importado.
 	MaxBytes = 10 << 20
-	// MaxFuentes es la cantidad máxima de fuentes entre todas las bases.
+	// MaxFuentes es la cantidad máxima de fuentes.
 	MaxFuentes = 200
-	// MaxFragmentos es la cantidad máxima de fragmentos entre todas las bases.
+	// MaxFragmentos es la cantidad máxima de fragmentos.
 	MaxFragmentos = 20000
-	// MaxBases es la cantidad máxima de bases, contando la personal.
-	MaxBases = 20
 	// MaxNotaRunes es el largo máximo de una nota.
 	MaxNotaRunes = 5000
+	// LimiteAviso es el total de caracteres a partir del cual el panel avisa que la IA solo ve partes.
+	LimiteAviso = 40000
 
-	topKPorDefecto         = 4
-	topKMaximo             = 20
-	modeloEmbeddingsNvidia = "nvidia/llama-3.2-nv-embedqa-1b-v2"
+	// versionEsquema es la versión del esquema de rag.db (1 tenía bases; 2 tiene formato y alcance).
+	versionEsquema = 2
+
+	// Tamaños de Contexto, en caracteres (contrato Mis notas simple).
+	limiteTodo   = 6000
+	limiteMedio  = 20000
+	topMedio     = 3
+	topGrande    = 4
+	topeMedio    = 2400
+	topeGrande   = 3000
+	topeTitulos  = 500
+	topeReciente = 1000
+	// NombreTitulos es el nombre con que se pasan a la IA los títulos de las fuentes, cuando la búsqueda no encuentra nada.
+	NombreTitulos = "Títulos de tus notas"
+
 	umbralBM25             = 1.0
 	umbralCoseno           = 0.3
 	rrfK                   = 60
 	listaMaxima            = 20
 	loteEmbeddings         = 16
-	maxNombreBase          = 40
-	maxNombreChat          = 80
+	modeloEmbeddingsNvidia = "nvidia/llama-3.2-nv-embedqa-1b-v2"
 )
 
-// BaseInfo es una base de notas: una colección de fuentes con nombre.
-type BaseInfo struct {
-	ID     string `json:"id"`
-	Nombre string `json:"nombre"`
-}
-
-// BaseChat dice qué base usa un chat. Nombre es el nombre del chat, recordado para mostrarlo en el panel.
-type BaseChat struct {
-	Base   string `json:"base"`
-	Nombre string `json:"nombre"`
-}
-
-// Config es la configuración del RAG (rag.json). Las claves de IA no se guardan acá: solo su id.
+// Config es la configuración de "Mis notas" (rag.json). Las claves de IA no se guardan acá: solo su id. Los
+// campos de embeddings no tienen interfaz: si no hay clave, la búsqueda usa solo texto y fechas.
 type Config struct {
-	Activo           bool                `json:"activo"`
-	TopK             int                 `json:"top_k"`
-	ClaveEmbeddings  string              `json:"clave_embeddings"`
-	ModeloEmbeddings string              `json:"modelo_embeddings"`
-	Bases            []BaseInfo          `json:"bases"`
-	BasePorChat      map[string]BaseChat `json:"base_por_chat"`
+	Activo           bool   `json:"activo"`
+	ClaveEmbeddings  string `json:"clave_embeddings"`
+	ModeloEmbeddings string `json:"modelo_embeddings"`
 }
 
-// Fuente es un documento o nota guardado en una base.
+// Fuente es un documento o un grupo de notas. Formato dice de qué archivo vino (txt, md, pdf, nota…) y Tipo
+// quién la puede usar: personal o publica.
 type Fuente struct {
 	ID         string
-	Base       string
 	Nombre     string
+	Formato    string
 	Tipo       string
 	Creado     time.Time
 	Fragmentos int
 	Bytes      int64
 }
 
-// Hallazgo es un fragmento encontrado por Buscar.
+// Hallazgo es un fragmento (o un texto completo, si son pocas notas) que se le pasa a la IA. Tipo es el tipo de
+// la fuente (personal o publica).
 type Hallazgo struct {
 	FuenteID string
 	Fuente   string
+	Tipo     string
 	Texto    string
 	Puntaje  float64
 }
@@ -85,11 +88,7 @@ type Embedder interface {
 	Embeddings(ctx context.Context, claveID, modelo string, textos []string, consulta bool) ([][]float32, error)
 }
 
-// configPorDefecto es el RAG apagado, con la base personal.
+// configPorDefecto es "Mis notas" encendido, sin embeddings.
 func configPorDefecto() Config {
-	return Config{
-		TopK:        topKPorDefecto,
-		Bases:       []BaseInfo{{ID: BasePersonal, Nombre: NombreBasePersonal}},
-		BasePorChat: map[string]BaseChat{},
-	}
+	return Config{Activo: true}
 }

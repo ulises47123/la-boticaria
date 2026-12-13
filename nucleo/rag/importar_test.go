@@ -62,11 +62,11 @@ func TestImportarTxtLatin1(t *testing.T) {
 	b := abrirTest(t, nil)
 	// «Envío» en latin-1: la é y la í son un byte cada una, no UTF-8 válido.
 	latin := []byte("Env\xedo de pedidos a domicilio")
-	f, err := b.Importar("", "notas.txt", latin)
+	f, err := b.Importar(AlcancePersonal, "notas.txt", latin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.Tipo != "txt" || f.Fragmentos != 1 {
+	if f.Formato != "txt" || f.Fragmentos != 1 {
 		t.Fatalf("fuente: %+v", f)
 	}
 	if got := textoDeFuente(t, b, f.ID); !strings.Contains(got, "Envío de pedidos") {
@@ -77,7 +77,7 @@ func TestImportarTxtLatin1(t *testing.T) {
 func TestImportarMarkdownSinSintaxis(t *testing.T) {
 	b := abrirTest(t, nil)
 	md := "# Garantía\n\n**Importante:** la garantía cubre *defectos de fábrica* por 12 meses. Ver [los términos](https://ejemplo.test/t)."
-	f, err := b.Importar("", "garantia.md", []byte(md))
+	f, err := b.Importar(AlcancePersonal, "garantia.md", []byte(md))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,17 +93,17 @@ func TestImportarMarkdownSinSintaxis(t *testing.T) {
 
 func TestImportarCsvYJson(t *testing.T) {
 	b := abrirTest(t, nil)
-	if _, err := b.Importar("", "precios.csv", []byte("producto,precio\nalfajor,9000\ntorta,35000")); err != nil {
+	if _, err := b.Importar(AlcancePersonal, "precios.csv", []byte("producto,precio\nalfajor,9000\ntorta,35000")); err != nil {
 		t.Fatalf("csv: %v", err)
 	}
-	if _, err := b.Importar("", "datos.json", []byte(`{"tema":"jardín"}`)); err != nil {
+	if _, err := b.Importar(AlcancePersonal, "datos.json", []byte(`{"tema":"jardín"}`)); err != nil {
 		t.Fatalf("json: %v", err)
 	}
 }
 
 func TestImportarDocx(t *testing.T) {
 	b := abrirTest(t, nil)
-	f, err := b.Importar("", "apuntes.docx", docxMinimo(t, "Primer párrafo sobre el parcial.", "Segundo párrafo del TP &amp; anexos."))
+	f, err := b.Importar(AlcancePersonal, "apuntes.docx", docxMinimo(t, "Primer párrafo sobre el parcial.", "Segundo párrafo del TP &amp; anexos."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,14 +111,14 @@ func TestImportarDocx(t *testing.T) {
 	if !strings.Contains(got, "Primer párrafo sobre el parcial.") || !strings.Contains(got, "TP & anexos.") {
 		t.Fatalf("texto del docx: %q", got)
 	}
-	if _, err := b.Importar("", "roto.docx", []byte("no es un zip")); err == nil || !strings.Contains(err.Error(), "Word") {
+	if _, err := b.Importar(AlcancePersonal, "roto.docx", []byte("no es un zip")); err == nil || !strings.Contains(err.Error(), "Word") {
 		t.Fatalf("un docx inválido debe dar un error claro: %v", err)
 	}
 }
 
 func TestImportarPdfConTexto(t *testing.T) {
 	b := abrirTest(t, nil)
-	f, err := b.Importar("", "tema.pdf", pdfMinimo("La garantia cubre doce meses"))
+	f, err := b.Importar(AlcancePersonal, "tema.pdf", pdfMinimo("La garantia cubre doce meses"))
 	if err != nil {
 		t.Fatalf("PDF válido: %v", err)
 	}
@@ -129,11 +129,11 @@ func TestImportarPdfConTexto(t *testing.T) {
 
 func TestImportarPdfEscaneadoOInvalido(t *testing.T) {
 	b := abrirTest(t, nil)
-	_, err := b.Importar("", "escaneado.pdf", pdfMinimo(""))
+	_, err := b.Importar(AlcancePersonal, "escaneado.pdf", pdfMinimo(""))
 	if err == nil || err.Error() != "Ese PDF no tiene texto (parece escaneado)." {
 		t.Fatalf("PDF sin texto: %v", err)
 	}
-	_, err = b.Importar("", "roto.pdf", []byte("%PDF-1.4 esto no es un pdf"))
+	_, err = b.Importar(AlcancePersonal, "roto.pdf", []byte("%PDF-1.4 esto no es un pdf"))
 	if err == nil || err.Error() != msgPdfIlegible {
 		t.Fatalf("PDF inválido: %v", err)
 	}
@@ -141,23 +141,23 @@ func TestImportarPdfEscaneadoOInvalido(t *testing.T) {
 
 func TestImportarErrores(t *testing.T) {
 	b := abrirTest(t, nil)
-	if _, err := b.Importar("", "a.exe", []byte("hola")); err == nil || !strings.HasPrefix(err.Error(), "Formato no soportado") {
+	if _, err := b.Importar(AlcancePersonal, "a.exe", []byte("hola")); err == nil || !strings.HasPrefix(err.Error(), "Formato no soportado") {
 		t.Fatalf("formato: %v", err)
 	}
-	if _, err := b.Importar("", "vacio.txt", nil); err == nil {
+	if _, err := b.Importar(AlcancePersonal, "vacio.txt", nil); err == nil {
 		t.Fatal("archivo vacío debe ser error")
 	}
 	grande := make([]byte, MaxBytes+1)
 	for i := range grande {
 		grande[i] = 'a'
 	}
-	if _, err := b.Importar("", "grande.txt", grande); err == nil || err.Error() != "El archivo pesa más de 10 MB." {
+	if _, err := b.Importar(AlcancePersonal, "grande.txt", grande); err == nil || err.Error() != "El archivo pesa más de 10 MB." {
 		t.Fatalf("tamaño: %v", err)
 	}
 	if _, err := b.Importar("no-existe", "a.txt", []byte("hola")); err == nil {
 		t.Fatal("importar en una base inexistente debe ser error")
 	}
-	if _, err := b.Importar("", "espacios.txt", []byte("   \n\n  ")); err == nil {
+	if _, err := b.Importar(AlcancePersonal, "espacios.txt", []byte("   \n\n  ")); err == nil {
 		t.Fatal("un archivo sin texto debe ser error")
 	}
 }

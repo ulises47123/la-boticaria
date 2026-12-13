@@ -14,78 +14,53 @@ import (
 	"time"
 
 	"laboticaria/nucleo/bot"
-	"laboticaria/nucleo/ia"
 	"laboticaria/nucleo/wa"
 )
 
-// notasDoble es un Notas de mentira que guarda lo que le piden.
+// notasDoble es un Notas de mentira: guarda lo que le piden.
 type notasDoble struct {
-	ajustes     AjustesNotas
-	bases       []BaseNotas
-	chats       []ChatBase
-	fuentes     []FuenteNotas
-	hallazgos   []HallazgoNotas
-	errImportar string
-	llamadas    []string
+	activo     bool
+	caracteres int
+	fuentes    []FuenteNotas
+	llamadas   []string
 }
 
-func (n *notasDoble) Config() AjustesNotas { return n.ajustes }
-func (n *notasDoble) Ajustar(a AjustesNotas) error {
-	n.llamadas = append(n.llamadas, "ajustar")
-	n.ajustes = a
+func (n *notasDoble) Activo() bool { return n.activo }
+
+func (n *notasDoble) Ajustar(activo bool) error {
+	n.activo = activo
+	n.llamadas = append(n.llamadas, fmt.Sprintf("ajustar:%v", activo))
 	return nil
 }
-func (n *notasDoble) Bases() []BaseNotas       { return n.bases }
-func (n *notasDoble) ChatsConBase() []ChatBase { return n.chats }
-func (n *notasDoble) CrearBase(nombre string) (BaseNotas, error) {
-	b := BaseNotas{ID: "b1", Nombre: nombre}
-	n.bases = append(n.bases, b)
-	return b, nil
-}
-func (n *notasDoble) RenombrarBase(id, nombre string) error {
-	n.llamadas = append(n.llamadas, "renombrar "+id+" "+nombre)
-	return nil
-}
-func (n *notasDoble) BorrarBase(id string) error {
-	n.llamadas = append(n.llamadas, "borrar "+id)
-	return nil
-}
-func (n *notasDoble) AsignarBase(chat, base, nombre string) error {
-	n.llamadas = append(n.llamadas, "asignar "+chat+"|"+base+"|"+nombre)
-	return nil
-}
-func (n *notasDoble) Fuentes(base string) []FuenteNotas {
-	var out []FuenteNotas
-	for _, f := range n.fuentes {
-		if base == "" || f.Base == base {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-func (n *notasDoble) Importar(base, nombre string, datos []byte) (FuenteNotas, error) {
-	if n.errImportar != "" && strings.Contains(nombre, "malo") {
-		return FuenteNotas{}, fmt.Errorf("%s", n.errImportar)
-	}
-	f := FuenteNotas{ID: "f" + nombre, Nombre: nombre, Tipo: "txt", Base: base, Creado: time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC), Fragmentos: 2, Bytes: int64(len(datos))}
+
+func (n *notasDoble) Fuentes() []FuenteNotas { return n.fuentes }
+
+func (n *notasDoble) Caracteres() int { return n.caracteres }
+
+func (n *notasDoble) Importar(tipo, nombre string, datos []byte) (FuenteNotas, error) {
+	n.llamadas = append(n.llamadas, "importar:"+tipo+":"+nombre)
+	f := FuenteNotas{ID: fmt.Sprint(len(n.fuentes) + 1), Nombre: nombre, Formato: "txt", Tipo: tipo, Creado: time.Now()}
 	n.fuentes = append(n.fuentes, f)
 	return f, nil
 }
-func (n *notasDoble) AgregarNota(base, texto string) (FuenteNotas, error) {
-	n.llamadas = append(n.llamadas, "nota "+base+"|"+texto)
-	return FuenteNotas{ID: "nota1", Nombre: "Notas de WhatsApp", Tipo: "nota", Base: base}, nil
-}
-func (n *notasDoble) Borrar(id string) error {
-	n.llamadas = append(n.llamadas, "borrar fuente "+id)
-	return nil
-}
-func (n *notasDoble) Buscar(_ context.Context, base, pregunta string, _ time.Time) ([]HallazgoNotas, error) {
-	n.llamadas = append(n.llamadas, "buscar "+base+"|"+pregunta)
-	return n.hallazgos, nil
+
+func (n *notasDoble) AgregarNota(tipo, texto string) (FuenteNotas, error) {
+	n.llamadas = append(n.llamadas, "nota:"+tipo+":"+texto)
+	return FuenteNotas{ID: "9", Nombre: "Notas de WhatsApp", Formato: "nota", Tipo: tipo, Creado: time.Now()}, nil
 }
 
-// servidorRAG arma el servidor con el doble de notas y, opcionalmente, un motor de IA apuntando a url.
-func servidorRAG(t *testing.T, n Notas, urlIA string) http.Handler {
+func (n *notasDoble) CambiarTipo(id, tipo string) error {
+	n.llamadas = append(n.llamadas, "tipo:"+id+":"+tipo)
+	return nil
+}
+
+func (n *notasDoble) Borrar(id string) error {
+	n.llamadas = append(n.llamadas, "borrar:"+id)
+	return nil
+}
+
+// servidorRAG arma el servidor con las notas dadas (sin IA: "Mis notas" no la necesita).
+func servidorRAG(t *testing.T, n Notas) http.Handler {
 	t.Helper()
 	dir := t.TempDir()
 	cli, err := wa.Abrir(context.Background(), dir)
@@ -93,27 +68,17 @@ func servidorRAG(t *testing.T, n Notas, urlIA string) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(cli.Cerrar)
-	var motor *ia.Motor
-	if urlIA != "" {
-		motor, err = ia.Nuevo(filepath.Join(dir, "ia.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := motor.AgregarClave("compatible", "x", "clave-de-prueba-123456", "modelo", urlIA); err != nil {
-			t.Fatal(err)
-		}
-	}
 	b := bot.Nuevo(bot.Opciones{Enviador: cli, Config: bot.Config{Responder: bot.ResponderTodos, Reacciones: bot.ReaccionesPorDefecto()},
 		RutaConfig: filepath.Join(dir, "config.json"), Reloj: time.Now})
-	return NuevoServidor(cli, b, Opciones{VersionApp: "1.3.0", Carpeta: dir, IA: motor, Notas: n})
+	return NuevoServidor(cli, b, Opciones{VersionApp: "1.3.0", Carpeta: dir, Notas: n})
 }
 
-// subidaRAG arma un multipart con el campo base y los archivos dados (nombre -> contenido).
-func subidaRAG(t *testing.T, h http.Handler, base string, archivos map[string]string) *httptest.ResponseRecorder {
+// subidaRAG arma un multipart con el campo tipo y los archivos dados (nombre -> contenido).
+func subidaRAG(t *testing.T, h http.Handler, tipo string, archivos map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	var cuerpo bytes.Buffer
 	w := multipart.NewWriter(&cuerpo)
-	_ = w.WriteField("base", base)
+	_ = w.WriteField("tipo", tipo)
 	for nombre, datos := range archivos {
 		fw, err := w.CreateFormFile("archivo", nombre)
 		if err != nil {
@@ -130,160 +95,124 @@ func subidaRAG(t *testing.T, h http.Handler, base string, archivos map[string]st
 	return rec
 }
 
-func TestRAGSin503SiNoHayBase(t *testing.T) {
-	h := servidorRAG(t, nil, "")
+func TestRAGSin503SiNoHayNotas(t *testing.T) {
+	h := servidorRAG(t, nil)
 	for _, c := range []struct{ m, r, cuerpo string }{
-		{http.MethodGet, "/rag", ""}, {http.MethodPut, "/rag", `{}`}, {http.MethodPost, "/rag/bases", `{"nombre":"x"}`},
-		{http.MethodPost, "/rag/nota", `{"texto":"x"}`}, {http.MethodPost, "/rag/probar", `{"pregunta":"x"}`},
-		{http.MethodDelete, "/rag/fuentes/abc", ""},
+		{http.MethodGet, "/rag", ""}, {http.MethodPut, "/rag", `{}`},
+		{http.MethodPost, "/rag/nota", `{"texto":"x"}`}, {http.MethodPut, "/rag/fuentes/1", `{"tipo":"publica"}`},
+		{http.MethodDelete, "/rag/fuentes/1", ""},
 	} {
 		if rec := peticion(t, h, c.m, c.r, c.cuerpo); rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s %s: código %d, quiero 503", c.m, c.r, rec.Code)
+			t.Errorf("%s %s sin notas: %d", c.m, c.r, rec.Code)
 		}
 	}
 }
 
-func TestRAGGetVistaConBasesChatsYFuentes(t *testing.T) {
-	n := &notasDoble{
-		ajustes: AjustesNotas{Activo: true, TopK: 4, ClaveEmbeddings: "c1", ModeloEmbeddings: "m"},
-		bases:   []BaseNotas{{ID: "personal", Nombre: "Personal"}, {ID: "futbol", Nombre: "Fútbol"}},
-		chats:   []ChatBase{{Chat: "549@s.whatsapp.net", Base: "futbol", Nombre: "Grupo"}},
-		fuentes: []FuenteNotas{{ID: "f1", Nombre: "a.txt", Tipo: "txt", Base: "futbol", Creado: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Fragmentos: 3, Bytes: 9}},
-	}
-	v := decodificar(t, peticion(t, servidorRAG(t, n, ""), http.MethodGet, "/rag", ""))
-	if v["activo"] != true || v["top_k"] != float64(4) || v["clave_embeddings"] != "c1" {
-		t.Fatalf("ajustes: %v", v)
-	}
-	bases := v["bases"].([]any)
-	if len(bases) != 2 || bases[1].(map[string]any)["fuentes"] != float64(1) {
-		t.Fatalf("bases: %v", bases)
-	}
-	chats := v["chats"].([]any)
-	if len(chats) != 1 || chats[0].(map[string]any)["base"] != "futbol" {
-		t.Fatalf("chats: %v", chats)
-	}
-	if len(v["fuentes"].([]any)) != 1 {
-		t.Fatalf("fuentes: %v", v["fuentes"])
-	}
-}
-
-func TestRAGPutAjustesValida(t *testing.T) {
-	n := &notasDoble{}
-	h := servidorRAG(t, n, "")
-	if rec := peticion(t, h, http.MethodPut, "/rag", `{"activo":true,"top_k":0}`); rec.Code != http.StatusBadRequest {
-		t.Fatalf("top_k 0: %d", rec.Code)
-	}
-	rec := peticion(t, h, http.MethodPut, "/rag", `{"activo":true,"top_k":3,"clave_embeddings":" c2 ","modelo_embeddings":"m2"}`)
+func TestRAGGetVistaConTiposYAviso(t *testing.T) {
+	n := &notasDoble{activo: true, caracteres: 45000, fuentes: []FuenteNotas{
+		{ID: "1", Nombre: "garantia.txt", Formato: "txt", Tipo: "personal", Creado: time.Now(), Fragmentos: 3, Bytes: 100},
+	}}
+	rec := peticion(t, servidorRAG(t, n), http.MethodGet, "/rag", "")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("GET /rag: %d %s", rec.Code, rec.Body.String())
 	}
-	if n.ajustes != (AjustesNotas{Activo: true, TopK: 3, ClaveEmbeddings: "c2", ModeloEmbeddings: "m2"}) {
-		t.Fatalf("ajustes guardados: %+v", n.ajustes)
+	var v struct {
+		Activo          bool   `json:"activo"`
+		TotalCaracteres int    `json:"total_caracteres"`
+		Aviso           string `json:"aviso"`
+		Fuentes         []struct {
+			Nombre string `json:"nombre"`
+			Tipo   string `json:"tipo"`
+		} `json:"fuentes"`
 	}
-}
-
-func TestRAGBasesYAsignacion(t *testing.T) {
-	n := &notasDoble{}
-	h := servidorRAG(t, n, "")
-	if rec := peticion(t, h, http.MethodPost, "/rag/bases", `{"nombre":" Fútbol "}`); rec.Code != http.StatusOK {
-		t.Fatalf("crear base: %d", rec.Code)
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatal(err)
 	}
-	if n.bases[0].Nombre != "Fútbol" {
-		t.Fatalf("nombre sin espacios: %q", n.bases[0].Nombre)
+	if !v.Activo || v.TotalCaracteres != 45000 || v.Aviso == "" {
+		t.Fatalf("vista: %+v", v)
 	}
-	peticion(t, h, http.MethodPut, "/rag/bases/b1", `{"nombre":"Negocio"}`)
-	peticion(t, h, http.MethodDelete, "/rag/bases/b1", "")
-	peticion(t, h, http.MethodPut, "/rag/chat", `{"chat":"549@s.whatsapp.net","base":"b1","nombre":"Grupo"}`)
-	if rec := peticion(t, h, http.MethodPut, "/rag/chat", `{"base":"b1"}`); rec.Code != http.StatusBadRequest {
-		t.Fatalf("sin chat: %d", rec.Code)
-	}
-	want := []string{"renombrar b1 Negocio", "borrar b1", "asignar 549@s.whatsapp.net|b1|Grupo"}
-	if fmt.Sprint(n.llamadas) != fmt.Sprint(want) {
-		t.Fatalf("llamadas = %v, quiero %v", n.llamadas, want)
+	if len(v.Fuentes) != 1 || v.Fuentes[0].Tipo != "personal" {
+		t.Fatalf("fuentes con tipo: %+v", v.Fuentes)
 	}
 }
 
-func TestRAGSubidaVariosArchivosYTope(t *testing.T) {
-	n := &notasDoble{errImportar: "Ese PDF no tiene texto (parece escaneado)."}
-	h := servidorRAG(t, n, "")
-	rec := subidaRAG(t, h, "futbol", map[string]string{"uno.txt": "hola mundo", "malo.pdf": "x"})
+func TestRAGGetSinAvisoSiEsChico(t *testing.T) {
+	n := &notasDoble{activo: true, caracteres: 300}
+	rec := peticion(t, servidorRAG(t, n), http.MethodGet, "/rag", "")
+	if strings.Contains(rec.Body.String(), "muchas notas") {
+		t.Fatalf("no debe avisar con poco texto: %s", rec.Body.String())
+	}
+}
+
+func TestRAGPutActivo(t *testing.T) {
+	n := &notasDoble{activo: true}
+	rec := peticion(t, servidorRAG(t, n), http.MethodPut, "/rag", `{"activo":false}`)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("subida mixta: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("PUT /rag: %d %s", rec.Code, rec.Body.String())
 	}
-	v := decodificar(t, rec)
-	if len(v["importadas"].([]any)) != 1 || len(v["errores"].([]any)) != 1 {
-		t.Fatalf("respuesta: %v", v)
-	}
-	if n.fuentes[0].Base != "futbol" {
-		t.Fatalf("base de la fuente: %q", n.fuentes[0].Base)
-	}
-	// Si ninguno entra: 400.
-	if rec := subidaRAG(t, h, "", map[string]string{"malo.pdf": "x"}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("ninguno importado: %d", rec.Code)
-	}
-	// Sin archivos: 400.
-	if rec := subidaRAG(t, h, "", map[string]string{}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("sin archivos: %d", rec.Code)
+	if len(n.llamadas) != 1 || n.llamadas[0] != "ajustar:false" {
+		t.Fatalf("llamadas: %v", n.llamadas)
 	}
 }
 
-func TestRAGSubidaArchivoMayorA10MB(t *testing.T) {
-	n := &notasDoble{}
-	h := servidorRAG(t, n, "")
-	grande := strings.Repeat("a", maxArchivoRAG+1)
-	rec := subidaRAG(t, h, "", map[string]string{"grande.txt": grande, "chico.txt": "ok"})
-	v := decodificar(t, rec)
-	errores := v["errores"].([]any)
-	if rec.Code != http.StatusOK || len(errores) != 1 || len(v["importadas"].([]any)) != 1 {
-		t.Fatalf("archivo grande: %d %v", rec.Code, v)
+func TestRAGSubidaConTipo(t *testing.T) {
+	n := &notasDoble{activo: true}
+	h := servidorRAG(t, n)
+	if rec := subidaRAG(t, h, "publica", map[string]string{"horarios.txt": "De 9 a 13."}); rec.Code != http.StatusOK {
+		t.Fatalf("subida pública: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(n.llamadas) != 1 || n.llamadas[0] != "importar:publica:horarios.txt" {
+		t.Fatalf("llamadas: %v", n.llamadas)
+	}
+	if rec := subidaRAG(t, h, "secreto", map[string]string{"x.txt": "x"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("un tipo inválido tiene que dar 400: %d", rec.Code)
 	}
 }
 
-func TestRAGNotaYBorrarFuente(t *testing.T) {
-	n := &notasDoble{}
-	h := servidorRAG(t, n, "")
-	if rec := peticion(t, h, http.MethodPost, "/rag/nota", `{"texto":"  comprar pan  ","base":"personal"}`); rec.Code != http.StatusOK {
-		t.Fatalf("nota: %d", rec.Code)
+func TestRAGNotaPublicaYValidaciones(t *testing.T) {
+	n := &notasDoble{activo: true}
+	h := servidorRAG(t, n)
+	if rec := peticion(t, h, http.MethodPost, "/rag/nota", `{"texto":"Abrimos de 9 a 13","tipo":"publica"}`); rec.Code != http.StatusOK {
+		t.Fatalf("nota pública: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(n.llamadas) != 1 || n.llamadas[0] != "nota:publica:Abrimos de 9 a 13" {
+		t.Fatalf("llamadas: %v", n.llamadas)
 	}
 	if rec := peticion(t, h, http.MethodPost, "/rag/nota", `{"texto":"   "}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("nota vacía: %d", rec.Code)
 	}
-	peticion(t, h, http.MethodDelete, "/rag/fuentes/f1", "")
-	if fmt.Sprint(n.llamadas) != "[nota personal|comprar pan borrar fuente f1]" {
-		t.Fatalf("llamadas = %v", n.llamadas)
+	if rec := peticion(t, h, http.MethodPost, "/rag/nota", `{"texto":"x","tipo":"otra"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("tipo inválido: %d", rec.Code)
 	}
 }
 
-func TestRAGProbarUsaLaIASinWhatsApp(t *testing.T) {
-	var recibido string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		buf := new(bytes.Buffer)
-		buf.ReadFrom(r.Body)
-		recibido = buf.String()
-		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": "Juega el sábado."}}}})
-	}))
-	defer srv.Close()
-	n := &notasDoble{hallazgos: []HallazgoNotas{{FuenteID: "f1", Fuente: "partidos.txt", Texto: "Juega el sábado", Puntaje: 1.5}}}
-	h := servidorRAG(t, n, srv.URL)
-	rec := peticion(t, h, http.MethodPost, "/rag/probar", `{"pregunta":"cuándo juega","base":"futbol"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("probar: %d %s", rec.Code, rec.Body.String())
+func TestRAGPutFuenteTipoYBorrar(t *testing.T) {
+	n := &notasDoble{activo: true, fuentes: []FuenteNotas{{ID: "1", Nombre: "x.txt", Formato: "txt", Tipo: "personal"}}}
+	h := servidorRAG(t, n)
+	if rec := peticion(t, h, http.MethodPut, "/rag/fuentes/1", `{"tipo":"publica"}`); rec.Code != http.StatusOK {
+		t.Fatalf("cambiar tipo: %d %s", rec.Code, rec.Body.String())
 	}
-	v := decodificar(t, rec)
-	if v["respuesta"] != "Juega el sábado." || len(v["hallazgos"].([]any)) != 1 {
-		t.Fatalf("respuesta: %v", v)
+	if rec := peticion(t, h, http.MethodPut, "/rag/fuentes/1", `{"tipo":"todos"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("tipo inválido: %d", rec.Code)
 	}
-	if !strings.Contains(recibido, "NOTAS PERSONALES") || !strings.Contains(recibido, "Juega el sábado") {
-		t.Fatalf("la IA no recibió las notas: %s", recibido)
+	if rec := peticion(t, h, http.MethodDelete, "/rag/fuentes/1", ""); rec.Code != http.StatusOK {
+		t.Fatalf("borrar: %d", rec.Code)
 	}
-	if n.llamadas[0] != "buscar futbol|cuándo juega" {
-		t.Fatalf("buscar: %v", n.llamadas)
+	if len(n.llamadas) != 2 || n.llamadas[0] != "tipo:1:publica" || n.llamadas[1] != "borrar:1" {
+		t.Fatalf("llamadas: %v", n.llamadas)
 	}
 }
 
-func TestRAGProbarPreguntaVacia(t *testing.T) {
-	h := servidorRAG(t, &notasDoble{}, "")
-	if rec := peticion(t, h, http.MethodPost, "/rag/probar", `{"pregunta":"  "}`); rec.Code != http.StatusBadRequest {
-		t.Fatalf("pregunta vacía: %d", rec.Code)
+// Las rutas de bases y de prueba ya no existen.
+func TestRAGRutasDeBasesYPruebaYaNoExisten(t *testing.T) {
+	h := servidorRAG(t, &notasDoble{activo: true})
+	for _, c := range []struct{ m, r, cuerpo string }{
+		{http.MethodPost, "/rag/bases", `{"nombre":"x"}`},
+		{http.MethodPut, "/rag/chat", `{"chat":"x","base":"y"}`},
+		{http.MethodPost, "/rag/probar", `{"pregunta":"x"}`},
+	} {
+		if rec := peticion(t, h, c.m, c.r, c.cuerpo); rec.Code == http.StatusOK {
+			t.Errorf("%s %s no debe existir", c.m, c.r)
+		}
 	}
 }

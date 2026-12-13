@@ -53,7 +53,7 @@ Módulo: `laboticaria/nucleo`.
 | `-android-nativas` | vacío | Carpeta de bibliotecas nativas de la app (modo Android). Si se pone, se prepara el entorno con `entorno.Preparar`. Los flags `-ffmpeg`, `-ytdlp`, `-js` y `-entorno` explícitos ganan a los de la preparación. |
 | `-android-base` | `<datos>\base` | Carpeta donde se descomprimen python y ffmpeg (`python\`, `ffmpeg\`, `tmp\`). |
 | `-clave` | vacío | Clave de acceso. Ver «Autenticación». Vacío = sin autenticación (modo PC). |
-| `-version-app` | `1.3.1` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
+| `-version-app` | `1.3.2` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
 
 En modo Android, `-temp` por defecto es `<android-base>\temp`.
 
@@ -205,17 +205,17 @@ powershell -ExecutionPolicy Bypass -File compilar.ps1
 ```
 
 Produce `build\nucleo-nuevo.exe` (Windows) y `build\android\arm64-v8a\libnucleo.so` (Android
-arm64, sin cgo). La versión se fija con `-ldflags "-X main.versionApp=1.3.1"`. `build\nucleo.exe`
+arm64, sin cgo). La versión se fija con `-ldflags "-X main.versionApp=1.3.2"`. `build\nucleo.exe`
 no se sobrescribe desde el script: si se usa en otra prueba, hay que parar el proceso antes de
 copiar.
 
 El arm de 32 bits (`build\android\armeabi-v7a\libnucleo.so`) no está en el script; se compila a mano con
 `GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=<ndk>\...\armv7a-linux-androideabi24-clang.cmd`, con
-`-trimpath -ldflags "-s -w -X main.versionApp=1.3.1"`.
+`-trimpath -ldflags "-s -w -X main.versionApp=1.3.2"`.
 
 ## Cómo subir de versión
 
-La única fuente es `main.go`: `var versionApp = "1.3.1"`. De ahí sale todo:
+La única fuente es `main.go`: `var versionApp = "1.3.2"`. De ahí sale todo:
 - `GET /version` → `nucleo` (vía `api.Opciones.VersionNucleo`, que `main.go` llena con `versionApp`).
 - `GET /version` → `app` y `GET /estado` → `version` (el flag `-version-app`, que por defecto es `versionApp`).
 
@@ -316,3 +316,21 @@ La API del panel tiene `GET /ia` (campo `prompt_por_chat`: `[{chat, nombre, prom
 
 Prompts de ejemplo nuevos: **Coqueta** (`coqueta`) y **Agresiva** (`agresiva`). Se agregan una sola vez
 (`ejemplos13` en `ia.json`): si la persona los borra, no vuelven.
+
+## Herramientas de la IA (`/mica` y `/<asistente>`)
+
+La IA puede pedir una acción cuando se lo piden con palabras (`/mica haceme un sticker de esto`,
+`/mica poneme la canción de X`, `/mica bajá este link https://...`, `/mica anotá que el viernes hay reunión`).
+Herramientas (`ia/herramientas.go`): `crear_nota(texto)`, `musica(busqueda)`, `sticker()`, `descargar(url)`.
+
+- Una acción por mensaje y una sola vuelta: si la IA también escribió texto, se manda primero el texto y después
+  se ejecuta la acción con los mismos comandos de `/nota`, `/buscar`, `/s` e `/ins` (`bot/herramientas_ia.go`).
+- Permisos (los decide el bot y los vuelve a validar al ejecutar): `crear_nota` solo el dueño; `musica` y `sticker`
+  cualquiera, con el comando encendido; `descargar` el dueño o un administrador, con `/ins` encendido.
+- `descargar` solo baja una URL que esté literal en el mensaje o en el citado. `sticker` necesita una imagen o video
+  en el mensaje o en el citado.
+- Cómo se pide: tool calling nativo (formato OpenAI). Si el proveedor o el modelo rechazan `tools` (400/422), se
+  reintenta una vez sin tools con la línea `ACCION: {...}` en el sistema; el modelo que no acepta tools se recuerda
+  en memoria por clave y modelo. La línea ACCION nunca se muestra ni entra en la memoria de la charla.
+- Cuenta como una consulta normal de la IA. Cada uso queda en el log como `[bot] mica: herramienta <nombre>`.
+- Fuera de esta versión: recordatorios.

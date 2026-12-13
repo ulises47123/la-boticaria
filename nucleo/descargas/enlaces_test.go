@@ -175,3 +175,51 @@ func mustURL(t *testing.T, s string) *url.URL {
 	}
 	return u
 }
+
+func TestPaginaGoogleShareSeReconoce(t *testing.T) {
+	for enlace, quiero := range map[string]bool{
+		"https://www.google.com/share.google?q=g7gCDhcs9yVSiq6Ob": true,
+		"https://google.com.ar/share.google?q=abc":                true,
+		"https://www.google.com/share.google":                     false,
+		"https://www.google.com/search?q=abc":                     false,
+		"https://ejemplo.com/share.google?q=abc":                  false,
+	} {
+		u, _ := url.Parse(enlace)
+		if esPaginaGoogleShare(u) != quiero {
+			t.Errorf("%s: se esperaba %v", enlace, quiero)
+		}
+	}
+}
+
+func TestDestinoEnPaginaGoogleSacaElTikTok(t *testing.T) {
+	permitirLocales(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/con", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<title>Google Image Result</title><img src="https://www.tiktok.com/api/img/?itemId=1&amp;aid=1988">`+
+			`<a href="https://www.tiktok.com/@powerxj/video/7511066780081589510">ver</a>`)
+	})
+	mux.HandleFunc("/imgres", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<a href="/imgres?imgurl=https%3A%2F%2Fx.com%2Fa.jpg&amp;imgrefurl=https%3A%2F%2Fejemplo.org%2Fnota">x</a>`)
+	})
+	mux.HandleFunc("/sin", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "<html>nada</html>") })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if d, err := destinoEnPaginaGoogle(context.Background(), srv.URL+"/con"); err != nil || d != "https://www.tiktok.com/@powerxj/video/7511066780081589510" {
+		t.Errorf("destino = %q, %v", d, err)
+	}
+	if d, err := destinoEnPaginaGoogle(context.Background(), srv.URL+"/imgres"); err != nil || d != "https://ejemplo.org/nota" {
+		t.Errorf("imgrefurl = %q, %v", d, err)
+	}
+	if _, err := destinoEnPaginaGoogle(context.Background(), srv.URL+"/sin"); err == nil {
+		t.Error("una página sin enlaces conocidos debe dar error")
+	}
+}
+
+func TestBloqueoGoogleSeReconoce(t *testing.T) {
+	if !esBloqueoGoogle("https://www.google.com/sorry/index?continue=https://www.google.com/share.google%3Fq%3Dabc&q=xyz") {
+		t.Error("la página /sorry de Google es un bloqueo")
+	}
+	if esBloqueoGoogle("https://www.google.com/share.google?q=abc") || esBloqueoGoogle("https://ejemplo.com/sorry") {
+		t.Error("solo /sorry en Google es bloqueo")
+	}
+}

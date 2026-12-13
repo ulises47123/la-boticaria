@@ -51,6 +51,9 @@ func (d *Descargador) Contenido(ctx context.Context, enlace string, avance Avanc
 		return nil, publico(err)
 	}
 	res := resolverEnlace(ctx, objetivo)
+	if esBloqueoGoogle(res.url) {
+		return nil, ErrorUsuario{Texto: textoBloqueoGoogle}
+	}
 	if final, err := destino(res.url, modoEnlace); err == nil {
 		res.url = final
 	} else {
