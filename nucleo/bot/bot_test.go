@@ -15,6 +15,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
+	"laboticaria/nucleo/medios"
 	"laboticaria/nucleo/wa"
 )
 
@@ -136,8 +137,12 @@ func (c *convFake) StickerAnimado(_ context.Context, _ []byte, segundos int) ([]
 	return []byte("webp"), c.err
 }
 
-func (c *convFake) StickerConSonido(context.Context, []byte) ([]byte, []byte, error) {
-	c.g.reg("conv:StickerConSonido")
+func (c *convFake) StickerConSonidoRecortado(_ context.Context, _ []byte, r medios.Recorte) ([]byte, []byte, error) {
+	marca := "conv:StickerConSonido"
+	if clave := claveRecorte(r); clave != "" {
+		marca += ":" + clave
+	}
+	c.g.reg(marca)
 	return []byte("webp"), []byte("ogg"), c.err
 }
 

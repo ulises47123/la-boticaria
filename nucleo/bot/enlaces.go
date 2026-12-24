@@ -17,6 +17,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 
 	"laboticaria/nucleo/descargas"
+	"laboticaria/nucleo/medios"
 )
 
 const (
@@ -185,19 +186,19 @@ func enlaceDeSticker(resto string, contenido *waE2E.Message) string {
 // comandoStickerEnlace implementa /s y /sa con un enlace (sin foto ni video adjunto). Imagen directa:
 // sticker de imagen. Otra cosa (TikTok, YouTube, Instagram...): se baja el video y se hace sticker
 // animado (/s) o con sonido (/sa). Devuelve el resultado para el registro.
-func (b *Bot) comandoStickerEnlace(e *events.Message, enlace string, conSonido bool, rx *reaccion) string {
+func (b *Bot) comandoStickerEnlace(e *events.Message, enlace string, conSonido bool, recorte medios.Recorte, rx *reaccion) string {
 	tipo := "s"
 	if conSonido {
 		tipo = "sa"
 	}
-	res, _ := b.pedido(e, tipo, enlace, textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
-		return b.trabajoStickerEnlace(ctx, e, p, enlace, conSonido)
+	res, _ := b.pedido(e, tipo, enlace+" "+claveRecorte(recorte), textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
+		return b.trabajoStickerEnlace(ctx, e, p, enlace, conSonido, recorte)
 	})
 	return res
 }
 
 // trabajoStickerEnlace hace el sticker de un enlace. Los errores de usuario van como ErrorUsuario.
-func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *progreso, enlace string, conSonido bool) error {
+func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *progreso, enlace string, conSonido bool, recorte medios.Recorte) error {
 	datos, esImagen, err := bajarDirecto(ctx, b.clienteEnlaces, enlace)
 	if err != nil {
 		log.Printf("[bot] enlace de sticker: %v", err)
@@ -246,10 +247,13 @@ func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *pr
 	p.actualizar(textoConvirtiendo)
 	liberar := b.cola("video")
 	if conSonido {
-		webp, ogg, err := conv.StickerConSonido(ctx, v.MP4)
+		webp, ogg, err := conv.StickerConSonidoRecortado(ctx, v.MP4, recorte)
 		liberar()
 		if err != nil {
 			log.Printf("[bot] sticker de enlace con sonido: %v", err)
+			if texto, ok := textoUsuario(err); ok {
+				return ErrorUsuario{Texto: texto}
+			}
 			return ErrorUsuario{Texto: textoSinStickerFalla}
 		}
 		p.actualizar(textoEnviando)

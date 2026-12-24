@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"strconv"
 )
 
 // filtroSticker es el de sharp en sticker.js: encaja la imagen en 512x512 con fondo transparente.
@@ -44,6 +45,8 @@ func (h *Herramientas) StickerDeImagen(ctx context.Context, imagen []byte) ([]by
 	return h.conMetadatos(webp, "")
 }
 
+func itoa(n int) string { return strconv.Itoa(n) }
+
 // filtroAnimado arma el filtro de un cuadro: recorte de barras (si hay), fps, escala y transparencia.
 func filtroAnimado(recorte string, fps, lado int) string {
 	previo := ""
@@ -60,16 +63,35 @@ type codificacion struct {
 	recorte          string
 	fps, q, lado     int
 	nivel            int // compression_level de libwebp
+	circulo          bool
 }
 
 // codificar hace una pasada de ffmpeg y devuelve el WebP animado sin metadatos.
 func (h *Herramientas) codificar(ctx context.Context, t *trabajo, c codificacion) ([]byte, error) {
 	t.n++
 	salida := t.ruta(fmt.Sprintf("salida-%d.webp", t.n))
-	_, stderr, err := h.correr(ctx, "-y", "-ss", fmtSeg(c.inicio), "-i", t.entrada,
-		"-t", fmtSeg(c.segundos), "-an", "-vf", filtroAnimado(c.recorte, c.fps, c.lado),
-		"-fps_mode", "passthrough", "-c:v", "libwebp", "-loop", "0", "-q:v", fmt.Sprint(c.q),
+	args := []string{"-y", "-ss", fmtSeg(c.inicio), "-i", t.entrada}
+	var filtro []string
+	if c.circulo {
+		// el círculo es una máscara fija que pasa a ser la transparencia de cada cuadro
+		mascara, err := t.mascaraCircular(c.lado)
+		if err != nil {
+			return nil, err
+		}
+		previo := ""
+		if c.recorte != "" {
+			previo = c.recorte + ","
+		}
+		args = append(args, "-i", mascara)
+		filtro = []string{"-filter_complex", fmt.Sprintf(`[0:v]%scrop=min(iw\,ih):min(iw\,ih),fps=%d,`+
+			"scale=%d:%d:flags=lanczos,format=rgba[v];[1:v]format=gray[m];[v][m]alphamerge", previo, c.fps, c.lado, c.lado)}
+	} else {
+		filtro = []string{"-vf", filtroAnimado(c.recorte, c.fps, c.lado)}
+	}
+	args = append(append(args, "-t", fmtSeg(c.segundos), "-an"), filtro...)
+	args = append(args, "-fps_mode", "passthrough", "-c:v", "libwebp", "-loop", "0", "-q:v", fmt.Sprint(c.q),
 		"-compression_level", fmt.Sprint(c.nivel), "-preset", "default", "-threads", "4", salida)
+	_, stderr, err := h.correr(ctx, args...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -102,7 +124,7 @@ func fpsMinimo(segundos float64) int {
 // el peso se mide con el EXIF ya agregado (sound-sha256 si `sonido` no es vacío), que es lo que WhatsApp recibe.
 // Devuelve el webp final, con metadatos.
 func (h *Herramientas) elegirFluido(ctx context.Context, t *trabajo, segundos float64, recorte, sonido string,
-	maxBytes, fpsMin, fpsMax int) ([]byte, error) {
+	maxBytes, fpsMin, fpsMax int, circulo bool) ([]byte, error) {
 	muestra := math.Min(muestraSeg, segundos)
 	var inicios []float64
 	for _, f := range []float64{0.15, 0.5, 0.85} {
@@ -138,7 +160,7 @@ func (h *Herramientas) elegirFluido(ctx context.Context, t *trabajo, segundos fl
 		bytes := 0
 		for _, inicio := range inicios {
 			b, err := h.codificar(ctx, t, codificacion{inicio: inicio, segundos: muestra, recorte: recorte,
-				fps: fpsPrueba, q: q, lado: lado, nivel: 2})
+				fps: fpsPrueba, q: q, lado: lado, nivel: 2, circulo: circulo})
 			if err != nil {
 				return nil, err
 			}
@@ -154,7 +176,7 @@ func (h *Herramientas) elegirFluido(ctx context.Context, t *trabajo, segundos fl
 		// la final; si se pasa, se bajan los fps en proporción a lo que sobró (hasta dos veces)
 		for intento := 0; intento < 3; intento++ {
 			webp, err := h.codificar(ctx, t, codificacion{segundos: segundos, recorte: recorte,
-				fps: fps, q: q, lado: lado, nivel: 4})
+				fps: fps, q: q, lado: lado, nivel: 4, circulo: circulo})
 			if err != nil {
 				return nil, err
 			}
@@ -207,7 +229,7 @@ func (h *Herramientas) animadoIntento(ctx context.Context, t *trabajo, tope floa
 	if orig.segundos > 0 {
 		dura = math.Min(tope, orig.segundos)
 	}
-	return h.elegirFluido(ctx, t, dura, recorte, "", maxAnimado, fpsMinimo(dura), min(fpsMaxSticker, orig.fps))
+	return h.elegirFluido(ctx, t, dura, recorte, "", maxAnimado, fpsMinimo(dura), min(fpsMaxSticker, orig.fps), false)
 }
 
 // audio saca el audio del video como ogg/opus mono a 48 kHz, hasta `segundosMax` s. Sube o baja el
@@ -252,13 +274,18 @@ func (h *Herramientas) audio(ctx context.Context, t *trabajo, segundosMax float6
 // animación dura lo mismo, sin bucle. Devuelve el webp (con sound-sha256 en el EXIF) y el ogg.
 // Si el audio falla (por ejemplo, el video es mudo), falla todo.
 func (h *Herramientas) StickerConSonido(ctx context.Context, video []byte) (webp []byte, ogg []byte, err error) {
+	return h.StickerConSonidoRecortado(ctx, video, Recorte{})
+}
+
+// StickerConSonidoRecortado es StickerConSonido con los recortes de /sa -c y -l (se pueden combinar).
+func (h *Herramientas) StickerConSonidoRecortado(ctx context.Context, video []byte, r Recorte) (webp []byte, ogg []byte, err error) {
 	t, err := h.nuevoTrabajo(video)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer t.borrar()
 	res, err := reintentarConPlanes(ctx, h, t, "sticker con sonido", cartelSticker,
-		func(t *trabajo) (resultadoSonido, error) { return h.sonidoIntento(ctx, t) })
+		func(t *trabajo) (resultadoSonido, error) { return h.sonidoIntento(ctx, t, r) })
 	if err != nil {
 		return nil, nil, err
 	}
@@ -270,12 +297,8 @@ type resultadoSonido struct{ webp, ogg []byte }
 
 // sonidoIntento arma el sticker con sonido desde t.entrada: saca el audio, quita las barras y elige
 // tamaño y fps para entrar en el límite. El audio se saca de nuevo en cada intento.
-func (h *Herramientas) sonidoIntento(ctx context.Context, t *trabajo) (resultadoSonido, error) {
+func (h *Herramientas) sonidoIntento(ctx context.Context, t *trabajo, r Recorte) (resultadoSonido, error) {
 	ogg, segundos, err := h.audio(ctx, t, segundosConSonido)
-	if err != nil {
-		return resultadoSonido{}, err
-	}
-	recorte, err := h.barrasNegras(ctx, t, segundos)
 	if err != nil {
 		return resultadoSonido{}, err
 	}
@@ -283,9 +306,19 @@ func (h *Herramientas) sonidoIntento(ctx context.Context, t *trabajo) (resultado
 	if err != nil {
 		return resultadoSonido{}, err
 	}
+	// con -l manda el dibujo: las barras negras no se miran
+	var recorte string
+	if r.Rectangulo {
+		recorte, err = h.buscarRectangulo(ctx, t, orig, segundos)
+	} else {
+		recorte, err = h.barrasNegras(ctx, t, segundos)
+	}
+	if err != nil {
+		return resultadoSonido{}, err
+	}
 	sum := sha256.Sum256(ogg)
 	webp, err := h.elegirFluido(ctx, t, segundos, recorte, base64.StdEncoding.EncodeToString(sum[:]),
-		maxConSonido, fpsMinimo(segundos), min(fpsMaxSticker, orig.fps))
+		maxConSonido, fpsMinimo(segundos), min(fpsMaxSticker, orig.fps), r.Circulo)
 	if err != nil {
 		return resultadoSonido{}, err
 	}
