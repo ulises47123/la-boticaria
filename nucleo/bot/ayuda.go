@@ -33,7 +33,7 @@ var fijosAyuda = []fijoAyuda{
 	{id: "buscar", nombre: "buscar", alias: []string{"play"}, descripcion: "Busca una canción y la manda como audio."},
 	{id: "youtube", nombre: "youtube", alias: []string{"yt"}, descripcion: "Baja un video de YouTube, por nombre o enlace."},
 	{id: "youtube-m", nombre: "youtube-m", alias: []string{"ytm"}, descripcion: "Baja el audio de YouTube como mp3."},
-	{id: "ins", nombre: "ins", alias: []string{"tiktok", "ig"}, descripcion: "Baja el video o las fotos de Instagram, TikTok u otra página. Con s, las fotos van como sticker."},
+	{id: "ins", nombre: "ins", alias: []string{"tiktok", "ig"}, descripcion: "Baja el video o las fotos de Instagram, TikTok u otra página. Con s, las fotos van como sticker. Acepta varios enlaces juntos y, respondiendo a un video, lo convierte."},
 	{id: "ayuda", nombre: "ayuda", alias: []string{"help", "menu", "comandos"}, descripcion: "Muestra esta lista. Con el nombre de una categoría, solo esa."},
 }
 

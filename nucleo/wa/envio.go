@@ -146,6 +146,11 @@ func (c *Cliente) EnviarAudio(ctx context.Context, chat types.JID, datos []byte,
 
 // EnviarDocumento manda un archivo como documento, con su nombre y pie opcional.
 func (c *Cliente) EnviarDocumento(ctx context.Context, chat types.JID, datos []byte, mimetype, nombreArchivo, pie string, cita *Cita) error {
+	return c.EnviarDocumentoMencion(ctx, chat, datos, mimetype, nombreArchivo, pie, nil, cita)
+}
+
+// EnviarDocumentoMencion es EnviarDocumento con menciones en el pie.
+func (c *Cliente) EnviarDocumentoMencion(ctx context.Context, chat types.JID, datos []byte, mimetype, nombreArchivo, pie string, menciones []string, cita *Cita) error {
 	up, err := c.subir(ctx, datos, whatsmeow.MediaDocument)
 	if err != nil {
 		return err
@@ -160,7 +165,7 @@ func (c *Cliente) EnviarDocumento(ctx context.Context, chat types.JID, datos []b
 			FileLength:    ptr(up.FileLength),
 			Mimetype:      ptr(mimetype),
 			FileName:      ptr(nombreArchivo),
-			ContextInfo:   ci,
+			ContextInfo:   conMenciones(ci, menciones),
 		}
 		if pie != "" {
 			dm.Caption = ptr(pie)
@@ -172,6 +177,11 @@ func (c *Cliente) EnviarDocumento(ctx context.Context, chat types.JID, datos []b
 // EnviarVideo manda un video mp4 normal con pie opcional. miniatura es un JPEG para la vista previa
 // (puede ser nil); ancho, alto y segundos son los del mp4.
 func (c *Cliente) EnviarVideo(ctx context.Context, chat types.JID, mp4 []byte, segundos, ancho, alto int, miniatura []byte, pie string, cita *Cita) error {
+	return c.EnviarVideoMencion(ctx, chat, mp4, segundos, ancho, alto, miniatura, pie, nil, cita)
+}
+
+// EnviarVideoMencion es EnviarVideo con menciones en el pie.
+func (c *Cliente) EnviarVideoMencion(ctx context.Context, chat types.JID, mp4 []byte, segundos, ancho, alto int, miniatura []byte, pie string, menciones []string, cita *Cita) error {
 	up, err := c.subir(ctx, mp4, whatsmeow.MediaVideo)
 	if err != nil {
 		return err
@@ -189,7 +199,7 @@ func (c *Cliente) EnviarVideo(ctx context.Context, chat types.JID, mp4 []byte, s
 			Width:         ptr(u32NoNeg(ancho)),
 			Height:        ptr(u32NoNeg(alto)),
 			JPEGThumbnail: miniatura,
-			ContextInfo:   ci,
+			ContextInfo:   conMenciones(ci, menciones),
 		}
 		if pie != "" {
 			vm.Caption = ptr(pie)

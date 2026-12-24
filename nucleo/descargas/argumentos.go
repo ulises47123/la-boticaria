@@ -44,6 +44,8 @@ var (
 	reDuracion    = regexp.MustCompile(`Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)`)
 	reFPS         = regexp.MustCompile(`(\d+(?:\.\d+)?) fps`)
 	reTBR         = regexp.MustCompile(`(\d+(?:\.\d+)?) tbr`)
+	reLineaAudio  = regexp.MustCompile(`Stream #.*Audio:\s*(\w+)`)
+	reGiro        = regexp.MustCompile(`rotation of (-?\d+(?:\.\d+)?) degrees`)
 )
 
 // Límites de la reducción de videos de /ins y TikTok (igual que procesarVideo de galeria.js de escritorio).
@@ -118,34 +120,43 @@ func argsMp3(origen, caratula, salida string, bitrate int, titulo, artista strin
 }
 
 // argsCompatible recodifica a H.264 yuv420p + AAC con faststart (lo que WhatsApp reproduce en cualquier Android).
-func argsCompatible(origen, salida string) []string {
-	return []string{
-		"-i", origen,
-		"-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
-		"-c:a", "aac", "-b:a", "128k",
-		"-movflags", "+faststart", salida,
+func argsCompatible(origen, salida string, info infoVideo) []string {
+	args := []string{"-i", origen, "-sn", "-dn"}
+	var filtros []string
+	if info.Ancho%2 != 0 || info.Alto%2 != 0 {
+		filtros = append(filtros, filtroPar)
 	}
+	if len(filtros) > 0 {
+		args = append(args, "-vf", strings.Join(filtros, ","))
+	}
+	return append(args,
+		"-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
+		"-c:a", "aac", "-b:a", "128k", "-ac", "2",
+		"-movflags", "+faststart", salida,
+	)
 }
 
+// filtroPar recorta como mucho un píxel por lado para que las medidas sean pares.
+const filtroPar = `scale=trunc(iw/2)*2:trunc(ih/2)*2`
+
 // dimensionesEscaladas devuelve el ancho y el alto con el lado mayor en ladoMaximoVideo, sin agrandar
-// y con dimensiones pares (requisito de h264 yuv420p).
+// y siempre con dimensiones pares (requisito de h264 yuv420p: con una medida impar, libx264 no arranca).
 func dimensionesEscaladas(ancho, alto int) (int, int) {
 	lado := max(ancho, alto)
-	if lado <= ladoMaximoVideo || lado == 0 {
-		return ancho, alto
+	if lado <= ladoMaximoVideo {
+		return ancho / 2 * 2, alto / 2 * 2
 	}
 	factor := float64(ladoMaximoVideo) / float64(lado)
-	par := func(x float64) int { return 2 * int(math.Round(x/2)) }
+	par := func(x float64) int { return max(2, 2*int(math.Round(x/2))) }
 	return par(float64(ancho) * factor), par(float64(alto) * factor)
 }
 
 // argsReducido recodifica a H.264 yuv420p + AAC (libx264 main, veryfast, crf 24, 128k, faststart) con el
 // lado mayor en 720 px y 30 fps como máximo. Son los parámetros de procesarVideo (galeria.js de escritorio).
 func argsReducido(origen, salida string, info infoVideo) []string {
-	args := []string{"-i", origen}
+	args := []string{"-i", origen, "-sn", "-dn"}
 	var filtros []string
-	if max(info.Ancho, info.Alto) > ladoMaximoVideo {
-		ancho, alto := dimensionesEscaladas(info.Ancho, info.Alto)
+	if ancho, alto := dimensionesEscaladas(info.Ancho, info.Alto); ancho > 0 && alto > 0 && (ancho != info.Ancho || alto != info.Alto) {
 		filtros = append(filtros, fmt.Sprintf("scale=%d:%d", ancho, alto))
 	}
 	if info.FPS > fpsMaximoVideo {
@@ -157,7 +168,7 @@ func argsReducido(origen, salida string, info infoVideo) []string {
 	return append(args,
 		"-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p",
 		"-preset", "veryfast", "-crf", "24",
-		"-c:a", "aac", "-b:a", "128k",
+		"-c:a", "aac", "-b:a", "128k", "-ac", "2",
 		"-movflags", "+faststart", salida,
 	)
 }
@@ -165,6 +176,14 @@ func argsReducido(origen, salida string, info infoVideo) []string {
 // argsFaststart solo reacomoda el índice del MP4 (moov al frente) sin recodificar.
 func argsFaststart(origen, salida string) []string {
 	return []string{"-i", origen, "-c", "copy", "-movflags", "+faststart", salida}
+}
+
+// argsSoloAudio deja la imagen como está (ya es compatible) y pasa solo el audio a AAC estéreo.
+func argsSoloAudio(origen, salida string) []string {
+	return []string{
+		"-i", origen, "-sn", "-dn", "-c:v", "copy",
+		"-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", salida,
+	}
 }
 
 // argsCaratula pasa la miniatura a JPEG cuadrado centrado, de lado máximo 720 (sin agrandar).
@@ -351,10 +370,10 @@ func errorDeYtdlp(lineas []string, m modo, limiteMegas int) error {
 		}
 	}
 	if m == modoEnlace && reLogin.MatchString(detalle) {
-		return ErrorUsuario{Texto: "La página no dejó bajarlo: el video es privado, pide iniciar sesión o bloqueó la descarga por ahora."}
+		return ErrorUsuario{Texto: "La página no dejó bajarlo: el video es privado, pide iniciar sesión o bloqueó la descarga por ahora.", Detalle: detalle}
 	}
 	if m == modoEnlace && reSinFormatos.MatchString(detalle) {
-		return ErrorUsuario{Texto: "No encontré ningún video en ese enlace."}
+		return ErrorUsuario{Texto: textoSinFormatos, Detalle: detalle}
 	}
 	if reTamano.MatchString(detalle) {
 		return ErrorUsuario{Texto: fmt.Sprintf("El archivo pesa más de %d MB, no lo puedo mandar.", limiteMegas)}
@@ -366,7 +385,8 @@ func errorDeYtdlp(lineas []string, m modo, limiteMegas int) error {
 // infoVideo es lo que ffmpeg dice del primer stream de video (ffmpeg -i lo imprime en stderr).
 type infoVideo struct {
 	Codec, PixFmt string
-	Ancho, Alto   int
+	Audio         string  // códec del primer audio ("aac", "opus"...); "" si no tiene
+	Ancho, Alto   int     // medidas como se ven: con el giro del celular ya aplicado
 	FPS           float64 // cuadros por segundo (línea "fps", o "tbr" si no hay); 0 si no se pudo leer
 	Segundos      float64 // duración del archivo (línea "Duration:"); 0 si no se pudo leer
 }
@@ -375,9 +395,15 @@ type infoVideo struct {
 func parseInfoVideo(texto string) infoVideo {
 	linea := ""
 	for _, l := range strings.Split(texto, "\n") {
-		if reLineaVideo.MatchString(l) {
+		if !reLineaVideo.MatchString(l) {
+			continue
+		}
+		// la carátula incrustada también figura como video: solo vale si no hay otro
+		if caratula := strings.Contains(l, "(attached pic)"); linea == "" || !caratula {
 			linea = l
-			break
+			if !caratula {
+				break
+			}
 		}
 	}
 	var r infoVideo
@@ -390,6 +416,15 @@ func parseInfoVideo(texto string) infoVideo {
 	if m := reDimension.FindStringSubmatch(linea); m != nil {
 		r.Ancho, _ = strconv.Atoi(m[1])
 		r.Alto, _ = strconv.Atoi(m[2])
+	}
+	if m := reGiro.FindStringSubmatch(texto); m != nil {
+		// ffmpeg aplica el giro solo al convertir: las medidas tienen que ser las del video ya girado
+		if grados, _ := strconv.ParseFloat(m[1], 64); math.Mod(math.Abs(math.Round(grados)), 180) == 90 {
+			r.Ancho, r.Alto = r.Alto, r.Ancho
+		}
+	}
+	if m := reLineaAudio.FindStringSubmatch(texto); m != nil {
+		r.Audio = strings.ToLower(m[1])
 	}
 	if m := reFPS.FindStringSubmatch(linea); m != nil {
 		r.FPS, _ = strconv.ParseFloat(m[1], 64)
@@ -475,6 +510,20 @@ func ultimaLinea(texto string) string {
 	for _, l := range strings.Split(texto, "\n") {
 		if t := strings.TrimSpace(l); t != "" {
 			ultima = t
+		}
+	}
+	return ultima
+}
+
+// motivoFfmpeg junta la primera línea de error de ffmpeg (la causa) con la última (en qué terminó).
+func motivoFfmpeg(texto string) string {
+	ultima := ultimaLinea(texto)
+	for _, l := range strings.Split(texto, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			if l == ultima {
+				break
+			}
+			return truncaRunas(l, 200) + " | " + ultima
 		}
 	}
 	return ultima

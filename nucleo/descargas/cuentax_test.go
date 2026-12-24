@@ -210,19 +210,19 @@ func TestPlanesParaX(t *testing.T) {
 	const status = "https://x.com/i/status/2132177572494750082"
 	d := &Descargador{GalleryDL: []string{"gdl"}}
 	res := enlaceResuelto{url: status}
-	want := []string{"gallery-dl", "yt-dlp", "vxtwitter", "vista previa"}
+	want := []string{"yt-dlp", "gallery-dl", "vxtwitter", "captura"}
 	if got := nombres(d.planesPara(res, lim)); !slices.Equal(got, want) {
 		t.Errorf("planes X = %v, se esperaba %v", got, want)
 	}
 	// sin gallery-dl
 	d.GalleryDL = nil
-	want = []string{"yt-dlp", "vxtwitter", "vista previa"}
+	want = []string{"yt-dlp", "vxtwitter", "captura"}
 	if got := nombres(d.planesPara(res, lim)); !slices.Equal(got, want) {
 		t.Errorf("planes X sin gallery-dl = %v, se esperaba %v", got, want)
 	}
 	// un perfil de X no es un status: sin vxtwitter
 	res = enlaceResuelto{url: "https://x.com/alguien"}
-	want = []string{"yt-dlp", "vista previa"}
+	want = []string{"yt-dlp"}
 	if got := nombres(d.planesPara(res, lim)); !slices.Equal(got, want) {
 		t.Errorf("planes de perfil = %v, se esperaba %v", got, want)
 	}

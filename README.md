@@ -36,6 +36,8 @@ Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las 
 ## Novedades 1.3.0
 
 - **Respaldo completo:** toda la configuración en un .zip (sin la sesión de WhatsApp), para respaldo o para pasar el bot a otro celular.
+- **Cuenta de TikTok (opcional):** en la misma tarjeta que la de X. `.ins` la usa solo si un link de TikTok no se pudo bajar sin sesión.
+- **Publicaciones con varios videos o con videos y fotos:** `.ins` manda todo, cada video en su mensaje (hasta 5 videos y 10 fotos en X e Instagram), y avisa si algo quedó afuera.
 - **Descargas `.ins` mejoradas:** enlaces cortos (share.google, Facebook, vt.tiktok), fotos y carruseles como foto o sticker (`.ins s` fuerza sticker), planes B y C si un método falla, y videos pesados en menor calidad, comprimidos o como documento.
 - **Prompt por chat:** `.<asistente> modo <prompt>` elige la personalidad de la IA en cada chat. Prompts nuevos: Coqueta y Agresiva.
 - **Mis notas (RAG):** cargás notas y documentos (TXT, MD, CSV, PDF, DOCX, notas de NotebookLM) y la IA responde con esa información (simplificado en la 1.3.2).
@@ -52,6 +54,8 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.yt <url o texto>` | Descarga video de YouTube |
 | `.yt-m <url o texto>` | Descarga audio de YouTube |
 | `.ins <url>` | Descarga de enlace (Instagram/TikTok/Facebook/X, fotos y videos) |
+| `.ins <url> <url>…` | Hasta 10 enlaces por mensaje: cada video va en su mensaje, con @ de quien lo pidió, título corto y duración |
+| `.ins` (junto con un video o respondiendo a uno) | Convierte el video o GIF a un MP4 que WhatsApp reproduce (hasta 100 MB) |
 | `.recordar <cuándo> <qué>` | Crea un recordatorio (`.recordatorios` lista, `.borrar <n>` borra) |
 | `.nota <texto>` | Agrega una nota personal (`.nota publica <texto>`: pública) |
 

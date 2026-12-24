@@ -18,6 +18,7 @@ type estadoCuentaXJSON struct {
 	Quien          string `json:"quien"`
 	VxTwitter      bool   `json:"vxtwitter"`
 	SensibleGrupos bool   `json:"sensible_grupos"`
+	SesionTikTok   bool   `json:"sesion_tiktok"`
 }
 
 // rutasCuentaX registra GET /cuenta-x y POST /cuenta-x/ajustes.
@@ -51,5 +52,6 @@ func (s *servidor) estadoCuentaX() estadoCuentaXJSON {
 		Quien:          ajustes.Quien,
 		VxTwitter:      ajustes.VxTwitter,
 		SensibleGrupos: ajustes.SensibleGrupos,
+		SesionTikTok:   sesion.TikTok,
 	}
 }

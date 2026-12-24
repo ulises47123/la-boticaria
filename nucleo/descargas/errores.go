@@ -15,6 +15,12 @@ const (
 	textoBloqueoWeb    = "La página no dejó bajar ese video. Probá de nuevo en un rato o con otro enlace."
 	textoTiempo        = "La descarga tardó demasiado y se canceló."
 	textoTamano        = "El archivo es demasiado grande para mandarlo por WhatsApp."
+	textoNoExiste      = "Ese video no existe o fue borrado."
+	textoNoCompatible  = "Ese enlace no es compatible. Probá con el enlace directo del video."
+	textoSinFormatos   = "No encontré ningún video en ese enlace."
+	textoSinArchivos   = "No encontré video ni fotos en ese enlace."
+	textoSinVideo      = "Lo que bajé no tiene video."
+	textoLinkRoto      = "Ese link está roto o incompleto. Copialo de nuevo desde la app y probá otra vez."
 )
 
 type reglaError struct {
@@ -39,9 +45,9 @@ var reglasError = []reglaError{
 	{regexp.MustCompile(`(?i)getaddrinfo|name or service|no such host|name resolution|connection refused|network is unreachable|connection reset|no route to host|connection aborted|\bssl\b|certificate|\bdns\b|conexi[oó]n`),
 		"No pude conectarme con el sitio. Revisá la conexión y probá de nuevo."},
 	{regexp.MustCompile(`(?i)http error 404|404 not found|notfound|could not be found|does not exist|no longer available|no longer exists|removed|deleted|unavailable|this (video|content|post|page) (is )?not available|no existe|borrad|eliminad|no results`),
-		"Ese video no existe o fue borrado."},
+		textoNoExiste},
 	{regexp.MustCompile(`(?i)unsupported|no video formats|there is no video|no compatible|no se encontr[oó] ning`),
-		"Ese enlace no es compatible. Probá con el enlace directo del video."},
+		textoNoCompatible},
 }
 
 var (
@@ -74,6 +80,26 @@ func tecnico(detalle, fallback string) ErrorUsuario {
 		texto = fallback
 	}
 	return ErrorUsuario{Texto: texto, Detalle: detalle}
+}
+
+// reNoExisteTikTok reconoce en yt-dlp un video borrado o un id que no existe (código 10204 de TikTok).
+var reNoExisteTikTok = regexp.MustCompile(`(?i)status code 10204|http error 404`)
+
+// linkRoto cambia por textoLinkRoto los errores de TikTok y X que quieren decir que en el link no hay nada.
+// Los que tienen otra causa conocida (sin conexión, privado, región, tamaño, bloqueo) quedan como están.
+func linkRoto(err error, noExiste bool) error {
+	var eu ErrorUsuario
+	if !errors.As(err, &eu) {
+		return err
+	}
+	switch eu.Texto {
+	case textoGenerico, textoNoExiste, textoNoCompatible, textoSinFormatos, textoSinArchivos, textoSinVideo:
+		noExiste = true
+	}
+	if noExiste {
+		eu.Texto = textoLinkRoto
+	}
+	return eu
 }
 
 // publico convierte cualquier error de una descarga en ErrorUsuario apto para mostrar en WhatsApp.

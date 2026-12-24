@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,6 +52,8 @@ type Descargador struct {
 	CuentaX string
 	// VencidaArchivo es <datos>/cuenta-x-vencida.json: marca la sesión de X como vencida. Vacío = no se marca.
 	VencidaArchivo string
+	// Tarjeta dibuja la imagen de una publicación de X que no tiene nada para bajar. nil = no se manda imagen.
+	Tarjeta func(nombre, usuario, fecha, texto string) ([]byte, error)
 }
 
 // Limites son los topes de minutos y megas, iguales a la sección "descargas" de config-por-defecto.json.
@@ -62,6 +65,7 @@ type Limites struct {
 	MegasVideoMax          int // el video que pese más de esto se comprime; si no entra, va como documento
 	MegasDocumentoVideoMax int // tope del video como documento (el envío carga el archivo entero en el celular)
 	MegasDocumentoDesde    int // el audio que pese más de esto se manda como documento
+	maxVideos              int // videos por enlace: lo pone contenido; 0 cuenta como uno
 }
 
 // LimitesPorDefecto devuelve los límites de la versión de PC.
@@ -174,7 +178,7 @@ func (d *Descargador) VideoYoutube(ctx context.Context, consulta string, avance 
 
 // Enlace baja el video de una página para /circular. Usa Contenido; si la página no tiene video, no sirve.
 func (d *Descargador) Enlace(ctx context.Context, url string, avance Avance) (*Video, error) {
-	r, err := d.Contenido(ctx, url, avance)
+	r, err := d.contenido(ctx, url, avance, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -331,6 +335,16 @@ func (d *Descargador) bajar(ctx context.Context, dir string, m modo, objetivo st
 
 // bajarConArgs es bajar con argumentos extra para yt-dlp (por ejemplo --cookies de X), puestos antes del objetivo.
 func (d *Descargador) bajarConArgs(ctx context.Context, dir string, m modo, objetivo string, minutos, megas, preferidos int, em *emisor, extra []string) (infoFin, error) {
+	infos, _, err := d.bajarTodos(ctx, dir, m, objetivo, minutos, megas, preferidos, em, extra)
+	if err != nil {
+		return infoFin{}, err
+	}
+	return infos[0], nil
+}
+
+// bajarTodos es bajarConArgs con todos los videos que bajó yt-dlp (al menos uno si no hay error) y cuántos
+// tiene la publicación según yt-dlp (0 = sin dato).
+func (d *Descargador) bajarTodos(ctx context.Context, dir string, m modo, objetivo string, minutos, megas, preferidos int, em *emisor, extra []string) ([]infoFin, int, error) {
 	esBusqueda := strings.HasPrefix(objetivo, "ytsearch")
 	if esBusqueda {
 		em.etapa(EtapaBuscando, 0)
@@ -339,32 +353,37 @@ func (d *Descargador) bajarConArgs(ctx context.Context, dir string, m modo, obje
 	args := insertarAntesDe(argumentosYtdlp(m, objetivo, dir, minutos, megas, preferidos, d.FFmpeg, d.JSRuntime), 2, extra)
 	res, err := d.correrYtdlp(ctx, args, em)
 	if err != nil {
-		return infoFin{}, err
+		return nil, 0, err
 	}
 	// Reintento único ante errores transitorios (403/429/red) detectados por el lector.
 	if res.fin == "" && res.reintentar && ctx.Err() == nil {
 		res, err = d.correrYtdlp(ctx, args, em)
 		if err != nil {
-			return infoFin{}, err
+			return nil, 0, err
 		}
 	}
 	if res.fin == "" {
 		// yt-dlp sale con 101 al llegar a --max-downloads: no es error si ya bajó algo (por eso se mira la línea FIN)
 		if res.codigo != 0 && hayError(res.errores) {
-			return infoFin{}, errorDeYtdlp(res.errores, m, megas)
+			return nil, 0, errorDeYtdlp(res.errores, m, megas)
 		}
 		limite := limiteTexto(m, minutos)
 		if esBusqueda {
-			return infoFin{}, ErrorUsuario{Texto: fmt.Sprintf("No encontré ningún resultado válido. %s Probá con más palabras, por ejemplo el nombre y el artista.", limite)}
+			return nil, 0, ErrorUsuario{Texto: fmt.Sprintf("No encontré ningún resultado válido. %s Probá con más palabras, por ejemplo el nombre y el artista.", limite)}
 		}
-		return infoFin{}, ErrorUsuario{Texto: "No se descargó. " + limite}
+		return nil, 0, ErrorUsuario{Texto: "No se descargó. " + limite}
 	}
-	info := parsearFin(res.fin, m == modoBuscar)
-	// segundo control, por si la página no informaba la duración antes de descargar
-	if info.segundos > minutos*60 {
-		return infoFin{}, errDefinitivo{ErrorUsuario{Texto: limiteTexto(m, minutos)}}
+	var infos []infoFin
+	for _, fin := range res.fines {
+		// segundo control, por si la página no informaba la duración antes de descargar
+		if info := parsearFin(fin, m == modoBuscar); info.segundos <= minutos*60 {
+			infos = append(infos, info)
+		}
 	}
-	return info, nil
+	if len(infos) == 0 {
+		return nil, 0, errDefinitivo{ErrorUsuario{Texto: limiteTexto(m, minutos)}}
+	}
+	return infos, max(res.total, len(res.fines)), nil
 }
 
 // aMp4Compatible deja el MP4 en H.264 yuv420p (con AAC) y con el índice al frente. Si ya lo está, no toca nada.
@@ -375,9 +394,14 @@ func (d *Descargador) aMp4Compatible(ctx context.Context, archivo, dir string, e
 	if err != nil {
 		return "", infoVideo{}, err
 	}
-	compatible := info.Codec == "h264" && info.PixFmt == "yuv420p"
+	if info.Codec == "" {
+		// en una publicación de fotos, yt-dlp puede bajar solo la música: no es un video, sigue el próximo plan
+		return "", infoVideo{}, ErrorUsuario{Texto: textoSinVideo, Detalle: "el archivo bajado no tiene imagen"}
+	}
+	imagenOk := info.Codec == "h264" && info.PixFmt == "yuv420p"
+	audioOk := info.Audio == "" || info.Audio == "aac"
 	reducirAhora := reducir && (max(info.Ancho, info.Alto) > ladoMaximoVideo || info.FPS > fpsMaximoVideo)
-	if compatible && !reducirAhora {
+	if imagenOk && audioOk && !reducirAhora {
 		ok, err := moovAlFrenteArchivo(archivo)
 		if err != nil {
 			return "", infoVideo{}, ErrorUsuario{Texto: "No pude leer el video descargado."}
@@ -388,23 +412,65 @@ func (d *Descargador) aMp4Compatible(ctx context.Context, archivo, dir string, e
 	}
 	em.etapa(EtapaConvirtiendo, 0)
 	salida := filepath.Join(dir, "listo.mp4")
-	var args []string
-	switch {
-	case reducir && (!compatible || reducirAhora):
-		args = argsReducido(archivo, salida, info)
-	case !compatible:
-		args = argsCompatible(archivo, salida)
-	default:
-		args = argsFaststart(archivo, salida)
+	listo := false
+	if imagenOk && !reducirAhora {
+		// la imagen ya sirve: se copia, que es rápido y no pierde calidad. Si no se puede, se recodifica todo
+		args := argsFaststart(archivo, salida)
+		if !audioOk {
+			args = argsSoloAudio(archivo, salida)
+		}
+		err := d.correrFfmpeg(ctx, args)
+		if ctx.Err() != nil {
+			return "", infoVideo{}, ctx.Err()
+		}
+		listo = err == nil
 	}
-	if err := d.correrFfmpeg(ctx, args); err != nil {
-		return "", infoVideo{}, err
+	if !listo {
+		if err := d.recodificar(ctx, archivo, dir, info.Codec, func(origen string) []string {
+			if reducir {
+				return argsReducido(origen, salida, info)
+			}
+			return argsCompatible(origen, salida, info)
+		}); err != nil {
+			return "", infoVideo{}, err
+		}
 	}
 	final, err := d.probar(ctx, salida)
 	if err != nil {
 		return "", infoVideo{}, err
 	}
 	return salida, final, nil
+}
+
+// bsfColor reescribe la cabecera de color a bt709 sin recodificar, por códec (igual que medios/reparar.go).
+var bsfColor = map[string]string{
+	"h264": "h264_metadata=matrix_coefficients=1:colour_primaries=1:transfer_characteristics=1",
+	"hevc": "hevc_metadata=matrix_coefficients=1:colour_primaries=1:transfer_characteristics=1",
+}
+
+// recodificar corre la conversión que arma armar para un origen. Si ffmpeg falla, la repite una vez con el
+// color corregido y tolerando partes dañadas: el ffmpeg del celular (7.1.1) no acepta los videos que traen el
+// espacio de color "reserved". Si tampoco se puede, devuelve el primer error, que es el que dice la causa.
+func (d *Descargador) recodificar(ctx context.Context, origen, dir, codec string, armar func(origen string) []string) error {
+	err := d.correrFfmpeg(ctx, armar(origen))
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	log.Printf("descargas: la conversión falló, reintento con el video reparado")
+	if bsf, ok := bsfColor[codec]; ok {
+		reparado := filepath.Join(dir, "reparado.mkv") // mkv admite cualquier códec de audio
+		if d.correrFfmpeg(ctx, []string{"-i", origen, "-sn", "-dn", "-c", "copy", "-bsf:v", bsf, reparado}) == nil {
+			origen = reparado
+		}
+	}
+	tolerante := []string{"-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err"}
+	if ctx.Err() == nil && d.correrFfmpeg(ctx, append(tolerante, armar(origen)...)) == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // caratula baja la miniatura (15 s como máximo) y la deja en JPEG cuadrado. Si algo falla, devuelve "" y

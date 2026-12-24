@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,22 @@ func TestAyudaGalleryDl(t *testing.T) {
 		t.Skip("solo se usa como gallery-dl falso")
 	}
 	switch modo {
+	case "mixta": // un video y una foto; con --filter, solo la foto
+		dir := os.Args[slices.Index(os.Args, "-D")+1]
+		copiar := func(origen, nombre string) {
+			datos, err := os.ReadFile(origen)
+			if err == nil {
+				err = os.WriteFile(filepath.Join(dir, nombre), datos, 0o600)
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+		}
+		if !slices.Contains(os.Args, "--filter") {
+			copiar(os.Getenv("DESCARGAS_VIDEO"), "01.mp4")
+		}
+		copiar(os.Getenv("DESCARGAS_FOTO"), "02.png")
 	case "fallar":
 		fmt.Fprintln(os.Stderr, "[tiktok][error] HTTP Error 403: Forbidden")
 		os.Exit(1)
@@ -72,6 +89,8 @@ func TestSegundosPorFoto(t *testing.T) {
 	}{
 		{0, 3, 3, 9},    // sin audio: 3 s por foto
 		{12, 3, 4, 12},  // 12 s de música entre 3 fotos
+		{60, 1, 60, 60}, // una sola foto: la música entera
+		{1, 1, 2, 2},
 		{100, 3, 8, 24}, // tope de 8 s por foto (la música se corta)
 		{3, 3, 2, 6},    // piso de 2 s por foto (la última queda más tiempo al completar)
 	}

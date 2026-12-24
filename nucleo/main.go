@@ -145,6 +145,7 @@ func armar(h herramientas) (bot.Conversor, bot.Descargas) {
 			Temp:           h.temp,
 			CuentaX:        h.cuentaX,
 			VencidaArchivo: h.vencida,
+			Tarjeta:        (&medios.Herramientas{Fuente: h.fuente}).TarjetaPublicacion,
 		}
 		log.Printf("descargas con yt-dlp: %s", strings.Join(cmd, " "))
 		if len(gdl) > 0 {

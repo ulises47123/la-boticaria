@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -51,7 +52,9 @@ func (e *emisor) progreso(porcentaje int) {
 // lector interpreta cada línea que imprime yt-dlp por stdout.
 type lector struct {
 	em           *emisor
-	fin          string
+	fin          string   // la primera línea FIN
+	fines        []string // todas: una por video bajado
+	total        int      // videos que tiene la publicación (línea TOTAL); 0 = sin dato
 	convirtiendo bool
 	errores      []string
 }
@@ -61,7 +64,14 @@ func (l *lector) procesar(linea string) {
 		l.errores = append(l.errores, linea)
 	}
 	if strings.HasPrefix(linea, "FIN ") {
-		l.fin = linea
+		if l.fin == "" {
+			l.fin = linea
+		}
+		l.fines = append(l.fines, linea)
+		return
+	}
+	if n, ok := strings.CutPrefix(linea, "TOTAL "); ok {
+		l.total, _ = strconv.Atoi(strings.TrimSpace(n))
 		return
 	}
 	// post-proceso (convertir, unir, incrustar): ya bajó todo, se avisa una sola vez
@@ -79,6 +89,8 @@ func (l *lector) procesar(linea string) {
 type resultadoYtdlp struct {
 	codigo     int
 	fin        string
+	fines      []string
+	total      int
 	errores    []string
 	reintentar bool // yt-dlp dio un error que pide probar otro intento; el proceso se cortó a propósito
 }
@@ -150,7 +162,7 @@ func (d *Descargador) correrYtdlp(ctx context.Context, args []string, em *emisor
 	if len(errores) > maximoErroresLog {
 		errores = errores[len(errores)-maximoErroresLog:]
 	}
-	return resultadoYtdlp{codigo: codigo, fin: lec.fin, errores: errores, reintentar: reintentar}, nil
+	return resultadoYtdlp{codigo: codigo, fin: lec.fin, fines: lec.fines, total: lec.total, errores: errores, reintentar: reintentar}, nil
 }
 
 // correrFfmpeg convierte con ffmpeg y espera. Si falla, explica con la última línea que imprimió.
@@ -167,7 +179,7 @@ func (d *Descargador) correrFfmpeg(ctx context.Context, args []string) error {
 		if stderr.Len() == 0 {
 			return ErrorUsuario{Texto: "No pude ejecutar ffmpeg."}
 		}
-		return tecnico("ffmpeg: "+ultimaLinea(stderr.String()), "No pude convertir el archivo.")
+		return tecnico("ffmpeg: "+motivoFfmpeg(stderr.String()), "No pude convertir el archivo.")
 	}
 	return nil
 }

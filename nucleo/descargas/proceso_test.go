@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,25 @@ func TestAyudaYtdlp(t *testing.T) {
 		os.Exit(1)
 	case "bloqueo":
 		fmt.Fprintln(os.Stderr, "ERROR: [TikTok] 7714494734051446049: Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)")
+		os.Exit(1)
+	case "borrado":
+		fmt.Fprintln(os.Stderr, "ERROR: [TikTok] 1: Video not available, status code 10204")
+		os.Exit(1)
+	case "solo-con-cookies": // anda solo con --cookies; el video sale de DESCARGAS_VIDEO
+		if !slices.Contains(os.Args, "--cookies") {
+			fmt.Fprintln(os.Stderr, "ERROR: [TikTok] 1: This post requires login")
+			os.Exit(1)
+		}
+		fallthrough
+	case "archivo":
+		fmt.Println("FIN Prueba\t1\tNA\t" + os.Getenv("DESCARGAS_VIDEO"))
+		os.Exit(0)
+	case "varios": // una publicación con tres videos: el tercero no se puede bajar
+		for range 2 {
+			fmt.Println("FIN Prueba\t1\tNA\t" + os.Getenv("DESCARGAS_VIDEO"))
+			fmt.Println("TOTAL 3")
+		}
+		fmt.Fprintln(os.Stderr, "ERROR: [twitter] 3: no se pudo")
 		os.Exit(1)
 	case "dormir":
 		fmt.Println("PROG   1.0%|10.00MiB|1.00MiB/s|00:50")
