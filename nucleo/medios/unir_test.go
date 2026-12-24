@@ -31,7 +31,7 @@ func TestUnirConFFmpeg(t *testing.T) {
 	h := &Herramientas{FFmpeg: ff, Temp: dir}
 	ctx := context.Background()
 
-	mp4, seg, err := h.VideoDeImagenYAudio(ctx, imagen, nota)
+	mp4, seg, err := h.VideoDeImagenYAudio(ctx, imagen, nota, Tramo{})
 	if err != nil || seg != 7 {
 		t.Fatalf("imagen+audio: %d s, %v", seg, err)
 	}

@@ -11,12 +11,17 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
+
+	"laboticaria/nucleo/medios"
 )
 
 type convUnir struct{ *convFake }
 
-func (c convUnir) VideoDeImagenYAudio(context.Context, []byte, []byte) ([]byte, int, error) {
+func (c convUnir) VideoDeImagenYAudio(_ context.Context, _, _ []byte, tramo medios.Tramo) ([]byte, int, error) {
 	c.g.reg("conv:VideoDeImagenYAudio")
+	if tramo.Fijo {
+		c.g.reg(fmt.Sprintf("tramo:%g-%g", tramo.Desde, tramo.Hasta))
+	}
 	return []byte("mp4"), 3, c.err
 }
 

@@ -317,8 +317,9 @@ func (h *Herramientas) sonidoIntento(ctx context.Context, t *trabajo, r Recorte)
 		return resultadoSonido{}, err
 	}
 	sum := sha256.Sum256(ogg)
+	// a un video de pocos fps (el de .zz) no se lo achica buscando una fluidez que no tiene
 	webp, err := h.elegirFluido(ctx, t, segundos, recorte, base64.StdEncoding.EncodeToString(sum[:]),
-		maxConSonido, fpsMinimo(segundos), min(fpsMaxSticker, orig.fps), r.Circulo)
+		maxConSonido, min(fpsMinimo(segundos), orig.fps), min(fpsMaxSticker, orig.fps), r.Circulo)
 	if err != nil {
 		return resultadoSonido{}, err
 	}

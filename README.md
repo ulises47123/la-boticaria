@@ -55,7 +55,7 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.sa` | Sticker animado con el sonido de un video |
 | `.sa -c` / `.sa -l` | El mismo en círculo / recortado por dentro del rectángulo dibujado en el video (se pueden combinar) |
 | `.a` | Saca el audio de un video o un audio en MP3 |
-| `.z` | Guarda una foto, un video, un audio o una nota de voz para juntarlos (`.z borrar` empieza de nuevo) |
+| `.z` | Guarda una foto, un video, un audio o una nota de voz para juntarlos (`.z borrar` empieza de nuevo). Con un audio, `.z 0:40` lo usa desde ahí y `.z 0:40 1:10` solo ese tramo; sin tiempo, `.zz` saca el silencio del principio |
 | `.zz` | Une lo guardado: imagen y audio (video), imagen y nota de voz (sticker con sonido; más de 40 s, video) o imagen y video (la imagen de miniatura) |
 | `.buscar <texto>` | Busca una canción en YouTube y la envía como audio |
 | `.yt <url o texto>` | Descarga video de YouTube |

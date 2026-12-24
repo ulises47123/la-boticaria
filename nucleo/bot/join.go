@@ -7,6 +7,9 @@ package bot
 //	imagen + nota de voz  -> sticker con sonido (hasta 40 s; más larga, video)
 //	imagen + video        -> el video, con la imagen de miniatura
 //
+// Con un audio se puede elegir el tramo: ".z 0:40" o ".z 0:40 1:10" (ver tramo.go). Sin eso, .zz saca
+// solo el silencio del principio.
+//
 // El join guarda dos archivos como mucho: uno del mismo tipo reemplaza al anterior y un tercero que no
 // combina se rechaza.
 //
@@ -59,7 +62,8 @@ const (
 const (
 	textoJoinUso = "*Juntar archivos*\n" +
 		"Mandá .z con una foto o un video, o respondiendo a uno. Para un audio o una nota de voz, respondelo con .z.\n" +
-		"Con las dos cosas guardadas, mandá .zz.\nPara empezar de nuevo: .z borrar"
+		"Con las dos cosas guardadas, mandá .zz.\n" +
+		"Para usar una parte del audio: .z 0:40 (desde ahí) o .z 0:40 1:10 (solo ese tramo).\nPara empezar de nuevo: .z borrar"
 	textoJoinVacio      = "No tenés archivos guardados. Empezá con .z"
 	textoJoinBorrado    = "Listo, borré lo que tenías guardado."
 	textoJoinCitadoNo   = "Ese mensaje no tiene una foto, un video ni un audio que pueda usar."
@@ -73,7 +77,7 @@ const (
 
 // unidor es la parte del conversor que usa .zz (medios.Herramientas la cumple).
 type unidor interface {
-	VideoDeImagenYAudio(ctx context.Context, imagen, audio []byte) (mp4 []byte, segundos int, err error)
+	VideoDeImagenYAudio(ctx context.Context, imagen, audio []byte, tramo medios.Tramo) (mp4 []byte, segundos int, err error)
 	VideoConPortada(ctx context.Context, video, imagen []byte) (mp4 []byte, segundos int, err error)
 }
 
@@ -236,13 +240,19 @@ func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto str
 	liberar := b.joins.tomar(carpeta)
 	defer liberar()
 
-	switch strings.ToLower(strings.TrimSpace(resto)) {
+	resto = strings.TrimSpace(resto)
+	switch strings.ToLower(resto) {
 	case "borrar", "off", "cancelar":
 		if err := os.RemoveAll(carpeta); err != nil {
 			return b.fallo(e, textoJoinGuardaFall, err)
 		}
 		b.responder(e, textoJoinBorrado)
 		return "ok"
+	}
+
+	tramo, problema := medios.Tramo{}, ""
+	if resto != "" {
+		tramo, problema = leerTramo(resto)
 	}
 
 	medio := contenido
@@ -253,9 +263,19 @@ func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto str
 		}
 	}
 	if !hay {
+		// ".z 1:10" sin archivo cambia el tramo del audio que ya está guardado
+		if resto != "" {
+			if otra := piezaSonido(piezasDe(carpeta)); otra != "" {
+				return b.cambiarTramo(e, carpeta, otra, tramo, problema)
+			}
+		}
 		anotarUso("z", "sin_archivo", e, contenido)
 		if citadoDe(contenido) != nil {
 			b.responder(e, textoJoinCitadoNo)
+		} else if problema != "" {
+			b.responder(e, problema)
+		} else if resto != "" {
+			b.responder(e, textoTramoSinAudio)
 		} else if piezas := piezasDe(carpeta); len(piezas) > 0 {
 			b.responder(e, faltaPara(piezas))
 		} else {
@@ -287,6 +307,32 @@ func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto str
 		return b.fallo(e, textoJoinGuardaFall, err)
 	}
 	respuesta := faltaPara(piezasDe(carpeta))
+	switch {
+	case pieza == piezaAudio || pieza == piezaNota:
+		// un audio nuevo no hereda el tramo del anterior
+		if err := os.Remove(filepath.Join(carpeta, archivoTramo)); err != nil && !os.IsNotExist(err) {
+			return b.fallo(e, textoJoinGuardaFall, err)
+		}
+		if resto != "" {
+			aviso := problema
+			if aviso == "" {
+				if respuesta, aviso, err = b.ponerTramo(carpeta, pieza, datos, tramo); err != nil {
+					return b.fallo(e, textoJoinGuardaFall, err)
+				}
+			}
+			if aviso != "" {
+				respuesta = aviso + "\nGuardé " + nombreSonido(pieza) + " sin recortar. " + siguiente(piezasDe(carpeta))
+			}
+		}
+	case problema != "":
+		respuesta += "\n" + problema
+	case resto != "":
+		respuesta += "\n_El tiempo es solo para audios: acá no se usa._"
+	}
+	// escribir o borrar el tramo cambia la fecha de la carpeta: tiene que quedar la de este .z
+	if err := b.tocar(carpeta); err != nil {
+		return b.fallo(e, textoJoinGuardaFall, err)
+	}
 	n := len(b.joins.abiertos())
 	if vida := b.joins.vida(n, b.reloj()); vida < vidaJoin {
 		respuesta += "\n_Hay muchos pedidos: tenés " + strconv.Itoa(int(vida/time.Minute)) + " min para confirmar._"
@@ -309,12 +355,13 @@ func (b *Bot) guardarPieza(carpeta, pieza string, datos []byte) error {
 	if err := os.WriteFile(filepath.Join(carpeta, pieza), datos, 0o600); err != nil {
 		return err
 	}
-	// la fecha de la carpeta es la del último .z
+	return b.tocar(carpeta)
+}
+
+// tocar marca la carpeta con la hora del último .z, desde la que se cuenta el vencimiento.
+func (b *Bot) tocar(carpeta string) error {
 	ahora := b.reloj()
-	if err := os.Chtimes(carpeta, ahora, ahora); err != nil {
-		return err
-	}
-	return nil
+	return os.Chtimes(carpeta, ahora, ahora)
 }
 
 // revisarJoins borra los vencidos y, mientras queden, vuelve a mirar cada revisionJoin, para que se
@@ -383,11 +430,12 @@ func (b *Bot) comandoUnir(e *events.Message, rx *reaccion) string {
 		return b.fallo(e, textoJoinFalla, err)
 	}
 
-	if sonido == piezaNota && b.notaCorta(conv, datos) {
-		if res := b.unirEnSticker(e, conv, union, imagen, datos); res != "ok" {
+	tramo := tramoGuardado(carpeta)
+	if sonido == piezaNota && b.notaCorta(conv, datos, tramo) {
+		if res := b.unirEnSticker(e, conv, union, imagen, datos, tramo); res != "ok" {
 			return res
 		}
-	} else if res := b.unirEnVideo(e, conv, union, imagen, datos, sonido != ""); res != "ok" {
+	} else if res := b.unirEnVideo(e, conv, union, imagen, datos, sonido != "", tramo); res != "ok" {
 		return res
 	}
 	if err := os.RemoveAll(carpeta); err != nil {
@@ -396,39 +444,48 @@ func (b *Bot) comandoUnir(e *events.Message, rx *reaccion) string {
 	return "ok"
 }
 
-func (b *Bot) notaCorta(conv Conversor, nota []byte) bool {
+func (b *Bot) notaCorta(conv Conversor, nota []byte, tramo medios.Tramo) bool {
 	ctx, cancelar := context.WithTimeout(context.Background(), tiempoDescarga)
 	defer cancelar()
 	_, _, segundos, err := conv.Dimensiones(ctx, nota)
+	if tramo.Fijo {
+		segundos = tramo.Duracion(segundos)
+	}
 	return err == nil && segundos <= segundosNotaSticker
 }
 
 // unirEnSticker arma primero el video y de ahí el sticker animado con sonido, como /sa.
-func (b *Bot) unirEnSticker(e *events.Message, conv Conversor, union unidor, imagen, nota []byte) string {
+func (b *Bot) unirEnSticker(e *events.Message, conv Conversor, union unidor, imagen, nota []byte, tramo medios.Tramo) string {
 	res, err := convertir(b, "video", func(ctx context.Context) (r resultadoSticker, err error) {
-		mp4, _, err := union.VideoDeImagenYAudio(ctx, imagen, nota)
+		mp4, _, err := union.VideoDeImagenYAudio(ctx, imagen, nota, tramo)
 		if err != nil {
 			return r, err
 		}
+		antes := time.Now()
 		r.webp, r.ogg, err = conv.StickerConSonidoRecortado(ctx, mp4, medios.Recorte{})
+		log.Printf("[bot] zz: sticker %v", time.Since(antes).Round(time.Millisecond))
 		return r, err
 	})
 	if err != nil {
 		return b.fallo(e, textoJoinFalla, err)
 	}
+	antes := time.Now()
+	defer func() { log.Printf("[bot] zz: envío %v", time.Since(antes).Round(time.Millisecond)) }()
 	return b.enviarConSonido(context.Background(), e, conv, res.webp, res.ogg)
 }
 
-func (b *Bot) unirEnVideo(e *events.Message, conv Conversor, union unidor, imagen, otra []byte, conAudio bool) string {
+func (b *Bot) unirEnVideo(e *events.Message, conv Conversor, union unidor, imagen, otra []byte, conAudio bool, tramo medios.Tramo) string {
 	res, err := convertir(b, "video", func(ctx context.Context) (v circular, err error) {
 		if conAudio {
-			v.mp4, v.seg, err = union.VideoDeImagenYAudio(ctx, imagen, otra)
+			v.mp4, v.seg, err = union.VideoDeImagenYAudio(ctx, imagen, otra, tramo)
 		} else {
 			v.mp4, v.seg, err = union.VideoConPortada(ctx, otra, imagen)
 		}
 		if err != nil {
 			return v, err
 		}
+		antes := time.Now()
+		defer func() { log.Printf("[bot] zz: miniatura y medidas %v", time.Since(antes).Round(time.Millisecond)) }()
 		if v.miniatura, _, _, err = conv.Miniatura(ctx, v.mp4); err != nil {
 			return v, err
 		}
@@ -438,6 +495,8 @@ func (b *Bot) unirEnVideo(e *events.Message, conv Conversor, union unidor, image
 	if err != nil {
 		return b.fallo(e, textoJoinFalla, err)
 	}
+	antes := time.Now()
+	defer func() { log.Printf("[bot] zz: envío %v", time.Since(antes).Round(time.Millisecond)) }()
 	if err := b.enviar(context.Background(), func(ctx context.Context) error {
 		return b.salida.EnviarVideo(ctx, e.Info.Chat, res.mp4, res.seg, res.ancho, res.alto, res.miniatura, "", citaDe(e))
 	}); err != nil {

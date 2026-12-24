@@ -22,12 +22,16 @@ var (
 	reGiro     = regexp.MustCompile(`rotation of (-?\d+(?:\.\d+)?) degrees`)
 	reFps      = regexp.MustCompile(`, (\d+(?:\.\d+)?) fps`)
 	reCodec    = regexp.MustCompile(`Video: (\w+)`)
+	// AAC LC que WhatsApp reproduce, dentro de un mp4/m4a (ahí se puede cortar sin recomprimir)
+	reAACCopiable = regexp.MustCompile(`Audio: aac \(LC\)(?: \([^)]*\))?, (?:44100|48000) Hz, (?:mono|stereo),`)
+	reContenedor  = regexp.MustCompile(`Input #0, mov,mp4,`)
 )
 
 // infoMedio es lo que se sabe de un archivo multimedia por la salida de ffmpeg -i.
 type infoMedio struct {
 	segundos    float64
 	audio       bool
+	aacCopiable bool   // AAC en mp4 que se puede copiar tal cual
 	ancho, alto int    // 0 si no tiene video o imagen
 	fps         int    // fps del video original (30 si no se puede leer), como en sticker.js
 	codec       string // códec del primer video en minúsculas ("h264", "hevc"...); "" si no tiene video
@@ -50,6 +54,9 @@ func (h *Herramientas) sondear(ctx context.Context, ruta string) (infoMedio, err
 		info.segundos = hs*3600 + mins*60 + segs
 	}
 	info.audio = reAudio.MatchString(stderr)
+	// solo cuenta el primer audio, que es el que se usa
+	info.aacCopiable = reContenedor.MatchString(stderr) && reAACCopiable.MatchString(stderr) &&
+		len(reAudio.FindAllString(stderr, -1)) == 1
 	info.fps = 30
 	if m := reFps.FindStringSubmatch(stderr); m != nil {
 		if f, _ := strconv.ParseFloat(m[1], 64); f > 0 {
