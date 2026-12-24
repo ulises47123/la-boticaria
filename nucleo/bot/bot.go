@@ -113,6 +113,8 @@ type Opciones struct {
 	Notas Notas
 	// Recordatorios (.recordar, .recordatorios, .borrar y la herramienta de la IA). Opcional: nil apaga la función.
 	Recordatorios Recordatorios
+	// Alarmas (.alarma): las hace sonar la app Android. Opcional: nil apaga la función.
+	Alarmas Alarmas
 	// UmbralReaccion es cuánto tarda un pedido antes de poner ⏳. 0 = 1,5 s; negativo = sin reacción
 	// de espera (los tests lo usan).
 	UmbralReaccion time.Duration
@@ -134,6 +136,7 @@ type Bot struct {
 	ia            Asistente     // nil si no hay motor de IA
 	notas         Notas         // nil si no hay "Mis notas"
 	recordatorios Recordatorios // nil si no hay recordatorios
+	alarmas       Alarmas       // nil si no hay alarmas
 	pedidos       *pedidos
 	intervalo     time.Duration
 	umbral        time.Duration // ver Opciones.UmbralReaccion (ya con el valor por defecto)
@@ -189,6 +192,7 @@ func Nuevo(o Opciones) *Bot {
 		ia:             o.IA,
 		notas:          o.Notas,
 		recordatorios:  o.Recordatorios,
+		alarmas:        o.Alarmas,
 		pedidos:        nuevosPedidos(),
 		intervalo:      intervalo,
 		umbral:         umbral,
@@ -547,6 +551,8 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 		return b.comandoRecordatorios(e), ""
 	case "borrar":
 		return b.comandoBorrar(e, resto), ""
+	case "alarma":
+		return b.comandoAlarma(e, resto), ""
 	}
 	return "", ""
 }

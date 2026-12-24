@@ -20,6 +20,13 @@
     <!-- Actualizaciones: pasar el APK bajado al instalador (si el usuario lo permite en Ajustes) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Alarma (.alarma): hora exacta, sonido, vibración y pantalla completa -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -72,6 +79,22 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Alarma: el receptor la recibe del reloj, el servicio la hace sonar y la pantalla la apaga -->
+        <receiver
+            android:name=".AlarmaReceptor"
+            android:exported="false" />
+        <service
+            android:name=".AlarmaServicio"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <activity
+            android:name=".AlarmaActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:screenOrientation="portrait" />
 
         <!-- Cada 15 minutos revisa que el motor siga andando (si debe estarlo) -->
         <service

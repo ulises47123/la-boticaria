@@ -79,6 +79,11 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 				Uso: "<número>", Categoria: "basicos"})
 		}
 	}
+	if admin && b.alarmas != nil && b.comandoEncendido("alarma") {
+		out = append(out, ayuda.Comando{Nombre: "alarma", Alias: []string{"alarmas"},
+			Descripcion: "Hace sonar el celular del bot como un despertador (solo el dueño). «borrar <n>» la quita.",
+			Uso:         "<cuándo> [nombre]", Categoria: "basicos"})
+	}
 	if b.juegos != nil {
 		for _, info := range juegos.Lista() {
 			if (info.SoloGrupos && !enGrupo) || (info.SoloAdmins && !admin) || !b.juegoEncendido(info) {

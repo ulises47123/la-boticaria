@@ -53,6 +53,7 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.yt-m <url o texto>` | Descarga audio de YouTube |
 | `.ins <url>` | Descarga de enlace (Instagram/TikTok/Facebook/X, fotos y videos) |
 | `.recordar <cuándo> <qué>` | Crea un recordatorio (`.recordatorios` lista, `.borrar <n>` borra) |
+| `.alarma <cuándo> [nombre]` | Hace sonar el celular del bot como un despertador (`.alarmas` lista, `.alarma borrar <n>` quita). Solo el dueño |
 | `.nota <texto>` | Agrega una nota personal (`.nota publica <texto>`: pública) |
 
 ## Compilar

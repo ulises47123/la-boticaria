@@ -78,6 +78,8 @@ type palabras struct {
 	orig   []string
 	norm   []string
 	usadas []bool
+	// reloj24 toma la hora tal cual: «7:00» son las 7 de la mañana y no las 19 (lo usan las alarmas).
+	reloj24 bool
 }
 
 func nuevasPalabras(s string) *palabras {
@@ -166,7 +168,17 @@ func (p *palabras) quitarRelleno() {
 // Leer entiende un pedido como «mañana a las 9 comprar pan». ahora es el momento de referencia (su zona
 // horaria es la que se usa para las fechas). Devuelve el instante y el texto, o uno de los Err*.
 func Leer(entrada string, ahora time.Time) (Lectura, error) {
+	return leer(nuevasPalabras(entrada), ahora)
+}
+
+// LeerAlarma es Leer con la hora en reloj de 24: sin «de la tarde» ni «de la noche», «a las 7» son las 7:00.
+func LeerAlarma(entrada string, ahora time.Time) (Lectura, error) {
 	p := nuevasPalabras(entrada)
+	p.reloj24 = true
+	return leer(p, ahora)
+}
+
+func leer(p *palabras, ahora time.Time) (Lectura, error) {
 	if rRepeticion.MatchString(p.textoNorm()) {
 		return Lectura{}, ErrRepeticion
 	}
@@ -338,7 +350,7 @@ func leerHora(p *palabras) (int, bool, error) {
 			h = 0
 		}
 	case "":
-		if h >= 1 && h <= 7 {
+		if !p.reloj24 && h >= 1 && h <= 7 {
 			h += 12
 		}
 	}
