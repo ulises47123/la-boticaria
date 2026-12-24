@@ -6,10 +6,10 @@
 
 Bot de WhatsApp para Android. Responde a comandos en el chat (stickers, descargas, juegos, utilidades y más).
 
-## Descargar APK (v1.4.0)
+## Descargar APK (v1.5.0)
 
-- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.4.0-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.4.0/la-boticaria-nativa-1.4.0-arm64.apk)
-- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.4.0-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.4.0/la-boticaria-nativa-1.4.0-arm32.apk)
+- **ARM64 (recomendado, la mayoría de celulares actuales):** [la-boticaria-nativa-1.5.0-arm64.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.5.0/la-boticaria-nativa-1.5.0-arm64.apk)
+- **ARM32 (celulares más viejos):** [la-boticaria-nativa-1.5.0-arm32.apk](https://github.com/ulises47123/la-boticaria/releases/download/nativa-1.5.0/la-boticaria-nativa-1.5.0-arm32.apk)
 
 Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las versiones: [Releases](https://github.com/ulises47123/la-boticaria/releases)
 
@@ -50,6 +50,13 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | Comando | Qué hace |
 |---|---|
 | `.s` | Imagen/video/sticker (respondiendo o con media) a sticker |
+| `.s -b <texto>` | El texto escrito en una hoja de carpeta, como sticker (o respondiendo a un mensaje) |
+| `.s -s` | Parte una foto rectangular en dos stickers (con la foto o respondiendo a una) |
+| `.sa` | Sticker animado con el sonido de un video |
+| `.sa -c` / `.sa -l` | El mismo en círculo / recortado por dentro del rectángulo dibujado en el video (se pueden combinar) |
+| `.a` | Saca el audio de un video o un audio en MP3 |
+| `.z` | Guarda una foto, un video, un audio o una nota de voz para juntarlos (`.z borrar` empieza de nuevo) |
+| `.zz` | Une lo guardado: imagen y audio (video), imagen y nota de voz (sticker con sonido; más de 40 s, video) o imagen y video (la imagen de miniatura) |
 | `.buscar <texto>` | Busca una canción en YouTube y la envía como audio |
 | `.yt <url o texto>` | Descarga video de YouTube |
 | `.yt-m <url o texto>` | Descarga audio de YouTube |
@@ -70,6 +77,14 @@ Administración de grupos (solo admins; el bot tiene que ser admin del grupo):
 | `.eliminar` | Respondiendo a un mensaje, lo borra para todos |
 | `.kill @persona` | Saca a alguien (se enciende en Funciones avanzadas) |
 | `.admitir` | Acepta las solicitudes para entrar |
+
+Canal (solo el dueño y los administradores del bot; el número del bot tiene que ser administrador del canal):
+
+| Comando | Qué hace |
+|---|---|
+| `.canal <enlace>` | En ese grupo o chat privado, lo que **cualquiera** pida **se publica en el canal** (lo ve quien lo siga) y llega al chat entre 40 segundos y 5 minutos después |
+| `.canal off` | Lo apaga. No frena lo que ya estaba esperando: eso llega igual |
+| `.canal` | Dice si el chat tiene un canal activado |
 
 ## Graphify (mapa del código)
 

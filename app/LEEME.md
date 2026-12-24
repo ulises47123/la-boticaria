@@ -1,9 +1,9 @@
-# la boticaria 1.4.0 (carcasa nativa)
+# la boticaria 1.5.0 (carcasa nativa)
 
 Carcasa Android en Java puro (sin AndroidX, Gradle ni Kotlin) que lanza el motor nativo
 `libnucleo.so` y muestra su panel web en un WebView.
 
-- `applicationId`: `ar.laboticaria.nativa` · versión en `VERSION` (1.4.0 / 140; es el único lugar)
+- `applicationId`: `ar.laboticaria.nativa` · versión en `VERSION` (1.5.0 / 150; es el único lugar)
 - minSdk 24, targetSdk 34. Dos APK: `arm64-v8a` y `armeabi-v7a` (32 bits)
 
 ## Estructura
@@ -32,7 +32,7 @@ res/                       íconos, colores (tema oscuro Neón), red (solo 127.0
 tools/compilar.sh          compila, empaqueta las bibliotecas nativas, alinea y firma
 tools/firma.keystore       misma firma que app-bot-android
 tools/pruebas/             prueba en la PC (sin Android) de comparación de versiones y elección del asset
-apk/                       salida: la-boticaria-nativa-1.2.0-arm64.apk y la-boticaria-nativa-1.2.0-arm32.apk
+apk/                       salida: la-boticaria-nativa-1.5.0-arm64.apk y la-boticaria-nativa-1.5.0-arm32.apk
 ```
 
 ## Cómo compilar
@@ -56,12 +56,12 @@ Bibliotecas por arquitectura (origen en `boticaria-v2`):
 
 Aviso (no detiene): si `libnucleo.so` de armeabi-v7a es más viejo que el de arm64.
 
-### Recompilar libnucleo.so de 32 bits (antes de compilar arm32)
+### libnucleo.so de 32 bits (antes de compilar arm32)
 
-Desde `boticaria-v2\nucleo` (con la versión de `app\VERSION`, aquí 1.2.0):
+Lo genera `nucleo\compilar.ps1`. A mano, desde `boticaria-v2\nucleo` (con la versión de `app\VERSION`):
 
 ```
-GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=<NDK>\toolchains\llvm\prebuilt\windows-x86_64\bin\armv7a-linux-androideabi24-clang.cmd go build -trimpath -ldflags "-s -w -X main.versionApp=1.2.0" -o build\android\armeabi-v7a\libnucleo.so .
+GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=<NDK>\toolchains\llvm\prebuilt\windows-x86_64\bin\armv7a-linux-androideabi24-clang.cmd go build -trimpath -ldflags "-s -w -X main.versionApp=1.5.0" -o build\android\armeabi-v7a\libnucleo.so .
 ```
 
 Con `<NDK>` = `C:\Users\Usuario\Android\sdk\ndk\28.2.13676358`. Go: `C:\Users\Usuario\tools\go\bin\go.exe`.
@@ -98,7 +98,7 @@ El JSON de ejemplo mezcla la v2.1.0 vieja, un borrador, una prerelease y la 1.2.
 
 ## Actualizar en el celular sin perder la sesión
 
-- Instalar por encima: `adb -s <serie> install -r apk\la-boticaria-nativa-1.2.0-arm64.apk` (o `-arm32`). Mismo keystore.
+- Instalar por encima: `adb -s <serie> install -r apk\la-boticaria-nativa-1.5.0-arm64.apk` (o `-arm32`). Mismo keystore.
 - Nunca `pm clear`, nunca desinstalar, nunca `install -d`, nunca cambiar la firma: la sesión de WhatsApp
   (`datos\sesion.db`) quedaría sin efecto y habría que volver a vincular.
 - Después de instalar, abrir la app (`am start`) y esperar: el núcleo conecta solo con la sesión guardada.
