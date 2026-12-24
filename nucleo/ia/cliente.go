@@ -165,6 +165,26 @@ type salidaChat struct {
 	llamada   *llamadaOA
 }
 
+// esfuerzoRazonamiento es cuánto razonan los modelos que razonan. Es fijo a propósito (no hay ajuste): para
+// elegir una herramienta o contestar en un chat alcanza, y responde más rápido.
+const esfuerzoRazonamiento = "low"
+
+// ponerRazonamiento agrega el esfuerzo al pedido con el campo de cada proveedor: OpenRouter usa el objeto
+// "reasoning"; los demás, "reasoning_effort" (formato OpenAI).
+func ponerRazonamiento(cuerpo map[string]any, proveedor string) {
+	if proveedor == "openrouter" {
+		cuerpo["reasoning"] = map[string]any{"effort": esfuerzoRazonamiento}
+		return
+	}
+	cuerpo["reasoning_effort"] = esfuerzoRazonamiento
+}
+
+// rechazaRazonamiento dice si el error es porque el modelo no acepta el esfuerzo de razonamiento.
+func rechazaRazonamiento(status int, datos []byte) bool {
+	return (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) &&
+		strings.Contains(strings.ToLower(string(datos)), "reasoning")
+}
+
 // pedirChat hace una consulta de chat con una clave. Con herramientas (no vacías) manda tools y
 // tool_choice "auto". Si el proveedor rechaza el campo tools, devuelve errSinTools (sin fallo ni pausa).
 func (m *Motor) pedirChat(ctx context.Context, cl Clave, mensajes []mensaje, maxTokens int, temp float64, herramientas []map[string]any) (salidaChat, error) {
@@ -178,9 +198,23 @@ func (m *Motor) pedirChat(ctx context.Context, cl Clave, mensajes []mensaje, max
 		cuerpo["tools"] = herramientas
 		cuerpo["tool_choice"] = "auto"
 	}
+	conRazonamiento := !m.sinSoporteRazonamiento(cl)
+	if conRazonamiento {
+		ponerRazonamiento(cuerpo, cl.Proveedor)
+	}
 	status, datos, cab, err := m.pedir(ctx, cl, http.MethodPost, "/chat/completions", cuerpo)
 	if err != nil {
 		return salidaChat{}, err
+	}
+	if conRazonamiento && rechazaRazonamiento(status, datos) {
+		// Muchos modelos no tienen ese ajuste: se repite sin él y se recuerda para las próximas consultas.
+		m.recordarSinRazonamiento(cl)
+		delete(cuerpo, "reasoning")
+		delete(cuerpo, "reasoning_effort")
+		status, datos, cab, err = m.pedir(ctx, cl, http.MethodPost, "/chat/completions", cuerpo)
+		if err != nil {
+			return salidaChat{}, err
+		}
 	}
 	if status != http.StatusOK {
 		if len(herramientas) > 0 && (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) && mencionaTools(datos) {

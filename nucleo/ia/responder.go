@@ -298,6 +298,22 @@ func (m *Motor) recordarSinTools(cl Clave) {
 	m.sinTools[claveTools(cl)] = true
 }
 
+// sinSoporteRazonamiento dice si esa clave con ese modelo ya rechazó el esfuerzo de razonamiento (solo RAM).
+func (m *Motor) sinSoporteRazonamiento(cl Clave) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sinRazonamiento[claveTools(cl)]
+}
+
+func (m *Motor) recordarSinRazonamiento(cl Clave) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sinRazonamiento == nil {
+		m.sinRazonamiento = map[string]bool{}
+	}
+	m.sinRazonamiento[claveTools(cl)] = true
+}
+
 // claveTools identifica la combinación clave+modelo para recordar el soporte de tools.
 func claveTools(cl Clave) string { return cl.ID + "|" + cl.Modelo }
 

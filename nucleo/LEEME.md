@@ -360,5 +360,7 @@ Herramientas (`ia/herramientas.go`): `crear_nota(texto)`, `musica(busqueda, otra
 - Cómo se pide: tool calling nativo (formato OpenAI). Si el proveedor o el modelo rechazan `tools` (400/422), se
   reintenta una vez sin tools con la línea `ACCION: {...}` en el sistema; el modelo que no acepta tools se recuerda
   en memoria por clave y modelo. La línea ACCION nunca se muestra ni entra en la memoria de la charla.
+- El razonamiento va siempre en bajo (`esfuerzoRazonamiento` en `ia/cliente.go`; no hay ajuste en el panel): `reasoning.effort`
+  en OpenRouter y `reasoning_effort` en el resto. Si el modelo lo rechaza, se repite sin ese campo y se recuerda.
 - Cuenta como una consulta normal de la IA. Cada uso queda en el log como `[bot] mica: herramienta <nombre>`.
 - Recordatorios: la IA también tiene `recordatorio(cuando, texto)`; ver la sección «Recordatorios».
