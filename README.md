@@ -55,6 +55,17 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.recordar <cuándo> <qué>` | Crea un recordatorio (`.recordatorios` lista, `.borrar <n>` borra) |
 | `.nota <texto>` | Agrega una nota personal (`.nota publica <texto>`: pública) |
 
+## Graphify (mapa del código)
+
+El repo trae la skill de [graphify](https://github.com/safishamsi/graphify) en `.claude/skills/graphify/` para Claude Code. En cada PC, una sola vez:
+
+```bash
+uv tool install graphifyy
+graphify install
+```
+
+Después, dentro de Claude Code abierto en este repo, escribir `/graphify .`. El grafo queda en `graphify-out/`, que no se sube al repo. Para actualizarlo tras cambiar código: `graphify update .`
+
 ## Compilar
 
 - Núcleo (Go): `powershell -ExecutionPolicy Bypass -File nucleo/compilar.ps1`
