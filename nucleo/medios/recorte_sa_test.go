@@ -1,10 +1,13 @@
 package medios
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"testing"
+
+	"golang.org/x/image/webp"
 )
 
 // videoDibujado: 4 s de una carta de colores que se desplaza con sonido y el dibujo dado encima.
@@ -117,5 +120,46 @@ func TestStickerConSonidoRecortado(t *testing.T) {
 				os.WriteFile(dir+"/"+nombre+".webp", sticker, 0o600)
 			}
 		})
+	}
+}
+
+// El círculo de -c tiene que salir animado, con la duración del video y con las esquinas transparentes.
+func TestStickerCirculoAnimado(t *testing.T) {
+	h := herramientas(t)
+	webpAnimado, _, err := h.StickerConSonidoRecortado(context.Background(), videoConSonido(t, h), Recorte{Circulo: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fr, err := leerFragmentos(webpAnimado)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cuadros, ms, distintos := 0, 0, map[string]bool{}
+	for _, f := range fr {
+		if f.id != "ANMF" {
+			continue
+		}
+		cuadros++
+		ms += int(f.datos[12]) | int(f.datos[13])<<8 | int(f.datos[14])<<16
+		distintos[string(f.datos[16:])] = true
+	}
+	// videoConSonido dura 3 s
+	if cuadros < 30 || ms < 2900 || ms > 3100 || len(distintos) < cuadros/2 {
+		t.Fatalf("%d cuadros (%d distintos), %d ms", cuadros, len(distintos), ms)
+	}
+	primero, err := primerCuadro(webpAnimado)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := webp.Decode(bytes.NewReader(primero))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim := img.Bounds()
+	if _, _, _, a := img.At(lim.Min.X+2, lim.Min.Y+2).RGBA(); a != 0 {
+		t.Errorf("la esquina no es transparente (alfa %d)", a)
+	}
+	if _, _, _, a := img.At(lim.Dx()/2, lim.Dy()/2).RGBA(); a != 0xffff {
+		t.Errorf("el centro no es opaco (alfa %d)", a)
 	}
 }

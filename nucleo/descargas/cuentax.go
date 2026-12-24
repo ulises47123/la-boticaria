@@ -39,7 +39,10 @@ type estadoX struct {
 	vencio      bool // esta llamada marcó la sesión como vencida (solo la primera vez por vencimiento)
 	fallaSesion bool // algún plan falló pidiendo sesión
 	noExiste    bool // el sitio dijo que la publicación no existe
-	tiktok      bool // este plan de TikTok usa la sesión guardada (conSesionTikTok)
+	// de los planes que fallaron: el primer motivo conocido (conexión, tiempo, ffmpeg) y si alguno dijo que no existe
+	causa        string
+	dijoNoExiste bool
+	tiktok       bool // este plan de TikTok usa la sesión guardada (conSesionTikTok)
 }
 
 // conEstado copia el estado que ya hay en el contexto, lo cambia y lo devuelve en un contexto nuevo.

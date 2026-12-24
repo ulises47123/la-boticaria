@@ -17,7 +17,8 @@ package bot
 //
 // Si un pedido da varios archivos (varias fotos, carátula y canción), comparten una sola tirada y
 // llegan juntos, en orden, con 15 ms entre uno y otro. Los pedidos esperando se guardan en memoria:
-// si se cierra la app antes de que se cumpla el plazo, no llegan al chat (ya están en el canal).
+// si se cierra la app antes de que se cumpla el plazo, no llegan al chat (ya están en el canal). Si con un
+// pedido se pasara de topeCanal, ese pedido se entrega al chat sin esperar.
 
 import (
 	"context"
@@ -35,8 +36,14 @@ import (
 	"laboticaria/nucleo/wa"
 )
 
+// topeCanal es lo máximo de archivos retenidos en memoria esperando su reenvío, entre todos los chats.
+const topeCanal = 100 << 20
+
 // pausaCanal es la espera antes de tirar el dado y entre dos envíos de un mismo pedido.
 const pausaCanal = 15 * time.Millisecond
+
+// tiempoMaximoLote es la cara más larga del dado.
+const tiempoMaximoLote = 5 * time.Minute
 
 // escaleraDado es el tiempo de cada cara del dado (la cara n es escaleraDado[n-1]).
 var escaleraDado = [6]time.Duration{
@@ -156,11 +163,17 @@ type salidaCanal struct {
 	Enviador // envío directo (y todo lo que no son archivos)
 	b        *Bot
 
-	mu    sync.Mutex
-	lotes map[string]*lote // reenvíos esperando, por chat y mensaje del pedido
+	mu       sync.Mutex
+	lotes    map[string]*lote     // reenvíos esperando, por chat y mensaje del pedido
+	retenido int                  // bytes de los archivos que están esperando
+	tope     int                  // máximo de retenido
+	directos map[string]time.Time // pedidos que pasaron el tope: el resto de sus archivos tampoco espera
 }
 
-type lote struct{ envios []func(context.Context) error }
+type lote struct {
+	envios []func(context.Context) error
+	bytes  int
+}
 
 // pasar publica las partes en el canal del chat y deja el envío al chat para más tarde. Sin canal,
 // o si no se pudo publicar, manda directo.
@@ -182,24 +195,65 @@ func (s *salidaCanal) pasar(ctx context.Context, chat types.JID, cita *wa.Cita, 
 	}
 	if err != nil {
 		log.Printf("[bot] canal: no pude publicar, mando directo: %v", err)
+		// plazo nuevo: la publicación que falló pudo gastarlo entero y el archivo se perdería
+		ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), tiempoEnvio)
+		defer cancelar()
 		return mandar(ctx, cita)
 	}
 	reenviada := *cita
 	reenviada.Reenvio = &wa.Reenvio{Canal: jid, Nombre: canal.Nombre, ServidorID: id}
-	s.programar(chat, cita, func(ctx context.Context) error { return mandar(ctx, &reenviada) })
-	return nil
+	tam := 0
+	for _, p := range partes {
+		tam += len(p.Datos) + len(p.Miniatura)
+	}
+	antes, entra := s.programar(chat, cita, tam, func(ctx context.Context) error { return mandar(ctx, &reenviada) })
+	if entra {
+		return nil
+	}
+	// pasa el tope: salen ya los que este pedido tenía esperando y después este
+	for _, f := range antes {
+		if err := s.b.enviar(context.Background(), f); err != nil {
+			log.Printf("[bot] canal: no pude reenviar: %v", err)
+		}
+		s.b.dormir(pausaCanal)
+	}
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), tiempoEnvio)
+	defer cancelar()
+	return mandar(ctx, &reenviada)
 }
 
-// programar suma el envío al lote del pedido; el primero del lote tira el dado.
-func (s *salidaCanal) programar(chat types.JID, cita *wa.Cita, envio func(context.Context) error) {
+// programar suma el envío al lote del pedido; el primero del lote tira el dado. Si con tam bytes más se
+// pasa el tope, no lo guarda: devuelve entra=false y los envíos que el pedido tenía esperando, para que
+// quien llama los mande ya.
+func (s *salidaCanal) programar(chat types.JID, cita *wa.Cita, tam int, envio func(context.Context) error) (antes []func(context.Context) error, entra bool) {
 	clave := chat.String() + "|" + cita.ID
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if l := s.lotes[clave]; l != nil {
-		l.envios = append(l.envios, envio)
-		return
+	for k, cuando := range s.directos {
+		if time.Since(cuando) > 2*tiempoMaximoLote {
+			delete(s.directos, k)
+		}
 	}
-	s.lotes[clave] = &lote{envios: []func(context.Context) error{envio}}
+	l := s.lotes[clave]
+	if _, directo := s.directos[clave]; directo || s.retenido+tam > s.tope {
+		s.directos[clave] = time.Now()
+		if l != nil {
+			antes = l.envios
+			s.retenido -= l.bytes
+			l.envios, l.bytes = nil, 0
+			delete(s.lotes, clave)
+		}
+		log.Printf("[bot] canal: demasiado en espera, este pedido va sin esperar")
+		return antes, false
+	}
+	s.retenido += tam
+	if l != nil {
+		l.envios = append(l.envios, envio)
+		l.bytes += tam
+		return nil, true
+	}
+	l = &lote{envios: []func(context.Context) error{envio}, bytes: tam}
+	s.lotes[clave] = l
 	s.b.trabajos.Add(1)
 	go func() {
 		defer s.b.trabajos.Done()
@@ -207,13 +261,28 @@ func (s *salidaCanal) programar(chat types.JID, cita *wa.Cita, envio func(contex
 		cara := s.b.dado(len(escaleraDado))
 		randomTime := escaleraDado[cara-1]
 		log.Printf("[bot] canal: salió %d, reenvío en %s", cara, randomTime)
+		s.mu.Lock()
+		vigente := s.lotes[clave] == l
+		s.mu.Unlock()
+		if !vigente {
+			return // ya salió sin esperar (tope de memoria)
+		}
 		s.b.avisarEspera(chat, cita, randomTime)
 		s.b.dormir(randomTime)
 
 		s.mu.Lock()
-		envios := s.lotes[clave].envios
+		if s.lotes[clave] != l {
+			s.mu.Unlock()
+			return
+		}
+		envios, tam := l.envios, l.bytes
 		delete(s.lotes, clave)
 		s.mu.Unlock()
+		defer func() {
+			s.mu.Lock()
+			s.retenido -= tam
+			s.mu.Unlock()
+		}()
 		if s.b.Pausado() {
 			log.Printf("[bot] canal: bot apagado, no reenvío %d archivo(s)", len(envios))
 			return
@@ -227,6 +296,7 @@ func (s *salidaCanal) programar(chat types.JID, cita *wa.Cita, envio func(contex
 			}
 		}
 	}()
+	return nil, true
 }
 
 // responderTras responde con texto. Si el pedido tiene archivos esperando su reenvío, el texto va

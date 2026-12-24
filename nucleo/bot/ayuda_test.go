@@ -271,10 +271,15 @@ func TestAyudaCategoriaYNombreVisible(t *testing.T) {
 
 func TestAyudaAdminYBotOnOff(t *testing.T) {
 	d := nuevoDobleExt()
-	b := botAyuda(t, d, Config{}, ayuda.Predeterminada(), nil, nil, nil)
+	// con el límite de fábrica (1000) la lista de básicos del dueño ya no entra entera
+	ac := ayuda.Predeterminada()
+	ac.LimiteCaracteres = 4000
+	b := botAyuda(t, d, Config{}, ac, nil, nil, nil)
 	correr(b, mensajeDeExt(otro, otro, "d1", texto("/ayuda")))
 	if t1, _ := textoEnviado(d.lista()); strings.Contains(t1, "/bot off") {
 		t.Fatalf("a quien no es admin no se le muestra /bot off: %q", t1)
+	} else if strings.Contains(t1, "/canal") || !strings.Contains(t1, "/z [borrar]") || !strings.Contains(t1, "/zz") {
+		t.Fatalf("lista de quien no es admin (con .z y .zz, sin .canal): %q", t1)
 	}
 	correr(b, mensajeDeExt(otro, otro, "d2", texto("/bot off")))
 	if b.Pausado() || len(registroDe(b, "bot")) != 0 {
@@ -284,6 +289,8 @@ func TestAyudaAdminYBotOnOff(t *testing.T) {
 	correr(b, evento(otro, "d3", texto("/ayuda"), true))
 	if t2, _ := textoEnviado(d.lista()); !strings.Contains(t2, "/bot off") || !strings.Contains(t2, "/bot on") {
 		t.Errorf("el dueño debe ver /bot on y /bot off: %q", t2)
+	} else if !strings.Contains(t2, "/canal") {
+		t.Errorf("el dueño debe ver .canal: %q", t2)
 	}
 	correr(b, evento(otro, "d4", texto("/bot off"), true))
 	if !b.Pausado() {

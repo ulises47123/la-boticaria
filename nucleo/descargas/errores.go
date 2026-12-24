@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 )
 
 // textoGenerico es el mensaje para cualquier error que no se sepa traducir.
@@ -21,6 +22,8 @@ const (
 	textoSinArchivos   = "No encontré video ni fotos en ese enlace."
 	textoSinVideo      = "Lo que bajé no tiene video."
 	textoLinkRoto      = "Ese link está roto o incompleto. Copialo de nuevo desde la app y probá otra vez."
+	textoRed           = "No pude conectarme con el sitio. Revisá la conexión y probá de nuevo."
+	textoConversion    = "No pude convertir el archivo."
 )
 
 type reglaError struct {
@@ -43,7 +46,7 @@ var reglasError = []reglaError{
 	{regexp.MustCompile(`(?i)timed out|timeout|deadline exceeded|tard[oó]`),
 		textoTiempo},
 	{regexp.MustCompile(`(?i)getaddrinfo|name or service|no such host|name resolution|connection refused|network is unreachable|connection reset|no route to host|connection aborted|\bssl\b|certificate|\bdns\b|conexi[oó]n`),
-		"No pude conectarme con el sitio. Revisá la conexión y probá de nuevo."},
+		textoRed},
 	{regexp.MustCompile(`(?i)http error 404|404 not found|notfound|could not be found|does not exist|no longer available|no longer exists|removed|deleted|unavailable|this (video|content|post|page) (is )?not available|no existe|borrad|eliminad|no results`),
 		textoNoExiste},
 	{regexp.MustCompile(`(?i)unsupported|no video formats|there is no video|no compatible|no se encontr[oó] ning`),
@@ -100,6 +103,49 @@ func linkRoto(err error, noExiste bool) error {
 		eu.Texto = textoLinkRoto
 	}
 	return eu
+}
+
+// causaConocida devuelve el aviso que corresponde a una falla de la que se sabe el motivo (conexión, tiempo
+// agotado o ffmpeg); "" si no es ninguna de esas.
+func causaConocida(err error) string {
+	var eu ErrorUsuario
+	if !errors.As(publico(err), &eu) {
+		return ""
+	}
+	switch {
+	case eu.Texto == textoRed || eu.Texto == textoTiempo:
+		return eu.Texto
+	case strings.HasPrefix(eu.Detalle, "ffmpeg"):
+		return textoConversion // ffmpeg puede decir "does not exist" o "unsupported": no es el enlace
+	}
+	return ""
+}
+
+// anotarFalla guarda en el estado lo que dejó la falla de un plan, para avisoEnlace.
+func (e *estadoX) anotarFalla(err error) {
+	if causa := causaConocida(err); causa != "" {
+		if e.causa == "" {
+			e.causa = causa
+		}
+		return
+	}
+	var eu ErrorUsuario
+	if errors.As(publico(err), &eu) && eu.Texto == textoNoExiste {
+		e.dijoNoExiste = true
+	}
+}
+
+// avisoEnlace es linkRoto para la cadena entera de planes de X o TikTok: textoLinkRoto queda para cuando el
+// sitio dijo que no existe o no se sabe la causa. Si algún plan falló por conexión, tiempo o ffmpeg y ninguno
+// dijo que no existe, va ese aviso aunque otro plan posterior no haya encontrado nada.
+func avisoEnlace(err error, est *estadoX) error {
+	final := linkRoto(err, est.noExiste)
+	var eu ErrorUsuario
+	if errors.As(final, &eu) && eu.Texto == textoLinkRoto && !est.noExiste && !est.dijoNoExiste && est.causa != "" {
+		eu.Texto = est.causa
+		return eu
+	}
+	return final
 }
 
 // publico convierte cualquier error de una descarga en ErrorUsuario apto para mostrar en WhatsApp.

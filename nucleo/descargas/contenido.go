@@ -50,6 +50,7 @@ func (d *Descargador) Contenido(ctx context.Context, enlace string, avance Avanc
 // contenido es Contenido con un tope de videos.
 func (d *Descargador) contenido(ctx context.Context, enlace string, avance Avance, maxVideos int) (*Resultado, error) {
 	ctx, est := estadoDe(ctx)
+	est.causa, est.dijoNoExiste = "", false
 	if err := d.validar(); err != nil {
 		return nil, publico(err)
 	}
@@ -91,7 +92,7 @@ func (d *Descargador) contenido(ctx context.Context, enlace string, avance Avanc
 			return nil, ErrorUsuario{Texto: textoGenerico, Detalle: "el enlace de X pide iniciar sesión", PideSesionX: true}
 		}
 		if esTikTok(res.url) || esX(res.url) {
-			return nil, linkRoto(publico(err), est.noExiste)
+			return nil, avisoEnlace(publico(err), est)
 		}
 		return nil, publico(err)
 	}
@@ -321,6 +322,8 @@ func (d *Descargador) cadena(ctx context.Context, dir string, em *emisor, planes
 		if esDefinitivo(err) {
 			return nil, err
 		}
+		_, est := estadoDe(ctx)
+		est.anotarFalla(err)
 		fallas = append(fallas, err)
 	}
 	if len(fallas) == 0 {

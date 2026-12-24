@@ -256,6 +256,47 @@ func TestCanalTextoDespuesDeLosArchivos(t *testing.T) {
 	}
 }
 
+// Al pasar el tope de memoria, ese pedido sale sin esperar y cada archivo llega una sola vez.
+func TestCanalTopeDeMemoria(t *testing.T) {
+	c := &conCanales{grabador: &grabador{}, puede: true}
+	b, _ := botConCanal(t, c, 6)
+	_ = b.fijarCanal(grupo, &CanalGrupo{JID: canalJID.String()})
+	s := b.salida.(*salidaCanal)
+	s.tope = 5
+	seguir := make(chan struct{})
+	b.dormir = func(d time.Duration) {
+		if d == 5*time.Minute {
+			<-seguir
+		}
+	}
+	cuantas := func() int {
+		return strings.Count(strings.Join(c.lista(), "\n"), "imagen:image/png:") - strings.Count(strings.Join(c.lista(), "\n"), "canal:imagen:image/png:")
+	}
+	enviar := func(id string) {
+		if err := b.salida.EnviarImagen(context.Background(), grupo, []byte("xx"), "image/png", "", &wa.Cita{ID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enviar("p1")
+	enviar("p1")
+	if n := cuantas(); n != 0 {
+		t.Fatalf("no debían salir todavía: %d", n)
+	}
+	enviar("p1") // pasa el tope: salen los tres
+	enviar("p1")
+	if n := cuantas(); n != 4 {
+		t.Fatalf("salieron %d de 4: %v", n, c.lista())
+	}
+	if s.retenido != 0 {
+		t.Fatalf("retenido = %d", s.retenido)
+	}
+	close(seguir)
+	b.Esperar()
+	if n := cuantas(); n != 4 {
+		t.Fatalf("repetidas o perdidas: %d: %v", n, c.lista())
+	}
+}
+
 func TestCanalEnPrivado(t *testing.T) {
 	c := &conCanales{grabador: &grabador{}, puede: true}
 	b, esperas := botConCanal(t, c, 2)

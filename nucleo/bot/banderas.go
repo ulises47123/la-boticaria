@@ -2,6 +2,8 @@ package bot
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"laboticaria/nucleo/medios"
 )
@@ -16,6 +18,9 @@ func banderasSa(resto string) (r medios.Recorte, desconocida string) {
 		letra := strings.TrimLeft(palabra, "-–—")
 		if letra == palabra {
 			continue // no es una bandera (texto o enlace)
+		}
+		if primera, _ := utf8.DecodeRuneInString(letra); !unicode.IsLetter(primera) {
+			continue // un guion solo, "-1", ":-)"...: es texto
 		}
 		switch strings.ToLower(letra) {
 		case "c":

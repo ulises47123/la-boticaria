@@ -105,6 +105,35 @@ func TestLinkRoto(t *testing.T) {
 	}
 }
 
+// Una falla de red, de tiempo o de ffmpeg no se avisa como link roto, aunque un plan posterior no encuentre nada.
+func TestAvisoEnlaceRespetaLaCausa(t *testing.T) {
+	sinArchivos := ErrorUsuario{Texto: textoSinArchivos, Detalle: "gallery-dl no dejó archivos"}
+	casos := []struct {
+		nombre string
+		fallas []error
+		quiero string
+	}{
+		{"red", []error{tecnico("dial tcp: lookup x: no such host", textoGenerico), sinArchivos}, textoRed},
+		{"tiempo", []error{ErrorUsuario{Texto: textoTiempo}, sinArchivos}, textoTiempo},
+		{"ffmpeg", []error{tecnico("ffmpeg: Invalid data found", textoConversion)}, textoConversion},
+		{"ffmpeg que dice no existe", []error{tecnico("ffmpeg: x does not exist", textoConversion)}, textoConversion},
+		{"no existe", []error{tecnico("dial tcp: connection refused", ""), tecnico("HTTP Error 404", "")}, textoLinkRoto},
+		{"sin causa", []error{sinArchivos}, textoLinkRoto},
+	}
+	for _, c := range casos {
+		ctx, est := estadoDe(context.Background())
+		var planes []plan
+		for _, f := range c.fallas {
+			planes = append(planes, plan{nombre: "p", correr: func(context.Context, string, *emisor) (*Resultado, error) { return nil, f }})
+		}
+		d := &Descargador{}
+		_, err := d.cadena(ctx, t.TempDir(), &emisor{ahora: time.Now}, planes, nil)
+		if got := avisoEnlace(err, est).Error(); got != c.quiero {
+			t.Errorf("%s: %q; quiero %q", c.nombre, got, c.quiero)
+		}
+	}
+}
+
 func TestTikTokBorradoSeAnota(t *testing.T) {
 	ctx, est := estadoDe(context.Background())
 	if _, err := bajarOrden(t, ctx, descargadorFalso(t, "borrado"), enlaceTikTok); err == nil || !est.noExiste {

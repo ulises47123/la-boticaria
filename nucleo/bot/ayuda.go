@@ -22,6 +22,7 @@ import (
 type fijoAyuda struct {
 	id, nombre, descripcion string
 	alias                   []string
+	uso                     string
 }
 
 // fijosAyuda son los comandos fijos que aparecen en .ayuda. Los alias son los que reconoce pat.interpretar.
@@ -29,6 +30,8 @@ var fijosAyuda = []fijoAyuda{
 	{id: "sticker", nombre: "s", alias: []string{"sticker"}, descripcion: "Hace un sticker con una foto, un video o un texto. -b texto: en una hoja de carpeta. -s: parte una imagen rectangular en dos."},
 	{id: "sticker_sonido", nombre: "sa", alias: []string{"con-sonido"}, descripcion: "Hace un sticker animado con el sonido de un video. Con -c sale en círculo; con -l, solo lo de adentro del rectángulo dibujado."},
 	{id: "audio", nombre: "a", descripcion: "Saca el audio en MP3."},
+	{id: "join", nombre: "z", uso: "[borrar]", descripcion: "Guarda un archivo para juntar. Con borrar, empieza de nuevo."},
+	{id: "join", nombre: "zz", descripcion: "Junta lo de .z: imagen con audio, nota de voz o video."},
 	{id: "imagen", nombre: "imagen", alias: []string{"toimg"}, descripcion: "Pasa un sticker a imagen PNG (respondiendo a un sticker)."},
 	{id: "circular", nombre: "circular", alias: []string{"ptv"}, descripcion: "Convierte un video en circular: uno tuyo, uno citado o de un enlace."},
 	{id: "buscar", nombre: "buscar", alias: []string{"play"}, descripcion: "Busca una canción y la manda como audio."},
@@ -46,7 +49,7 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 	out := []ayuda.Comando{}
 	for _, f := range fijosAyuda {
 		if b.comandoEncendido(f.id) {
-			out = append(out, ayuda.Comando{Nombre: f.nombre, Alias: f.alias, Descripcion: f.descripcion, Categoria: "basicos"})
+			out = append(out, ayuda.Comando{Nombre: f.nombre, Alias: f.alias, Uso: f.uso, Descripcion: f.descripcion, Categoria: "basicos"})
 		}
 	}
 	if b.comandoEncendido(comandoMica) && b.iaActiva() {
@@ -62,6 +65,10 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 		out = append(out,
 			ayuda.Comando{Nombre: "bot on", Alias: []string{"boton"}, Descripcion: "Enciende el bot: vuelve a responder.", Categoria: "basicos"},
 			ayuda.Comando{Nombre: "bot off", Alias: []string{"botoff"}, Descripcion: "Apaga el bot: no responde a nadie hasta que lo prendas.", Categoria: "basicos"})
+	}
+	if admin {
+		out = append(out, ayuda.Comando{Nombre: "canal", Uso: "[enlace|off]",
+			Descripcion: "Publica lo de este chat en un canal (solo admins).", Categoria: "basicos"})
 	}
 	if admin && b.notasActivas() {
 		out = append(out, ayuda.Comando{Nombre: "nota", Descripcion: "Guarda una nota en Mis notas (solo vos). Con «publica», la puede consultar cualquiera.", Uso: "[publica] <texto>", Categoria: "avanzadas"})

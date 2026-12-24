@@ -19,6 +19,9 @@ func TestBanderasSa(t *testing.T) {
 		{"-L", "", medios.Recorte{Rectangulo: true}},
 		{"—c -l", "", medios.Recorte{Circulo: true, Rectangulo: true}},
 		{"https://a.example/mi-video -c", "", medios.Recorte{Circulo: true}},
+		{"- mirá esto", "", medios.Recorte{}},
+		{"-1", "", medios.Recorte{}},
+		{"— -- -) -c", "", medios.Recorte{Circulo: true}},
 		{"-x", "-x", medios.Recorte{}},
 		{"-cl", "-cl", medios.Recorte{}},
 	}
