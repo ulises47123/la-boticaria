@@ -284,7 +284,7 @@ func (b *Bot) JuegoEncendido(id string) bool {
 // tabla de comandos.
 func PalabrasReservadas() []string {
 	out := []string{"s", "sticker", "stiker", "stickers", "sa", "stickeraudio", "sticker-audio", "con-sonido",
-		"a", "mp3", "canal", "imagen", "toimg", "toimage", "circular", "círculo", "circulo", "ptv", "buscar", "play", "musica", "música",
+		"a", "mp3", "z", "zz", "canal", "imagen", "toimg", "toimage", "circular", "círculo", "circulo", "ptv", "buscar", "play", "musica", "música",
 		"yt-m", "youtube-m", "ytm", "yt", "youtube", "ins", "insta", "instagram", "ig", "tiktok", "tt", "descargar",
 		"bot", "boton", "botoff", "mica", "on", "off", "ayuda", "help", "menu", "comandos", "nota", "alarmas"}
 	for _, c := range ListaComandos {
