@@ -5,7 +5,7 @@
 package propios
 
 // Limites son los cupos y tamaños máximos. Abrir los deja en sus valores por defecto:
-// 50 imágenes, 50 GIF, 100 comandos, 5 MB por imagen y 8 MB por GIF.
+// 200 imágenes, 50 GIF, 100 comandos, 5 MB por imagen y 8 MB por GIF.
 type Limites struct {
 	MaxImagenes    int
 	MaxGifs        int
@@ -16,7 +16,7 @@ type Limites struct {
 
 func limitesPorDefecto() Limites {
 	return Limites{
-		MaxImagenes:    50,
+		MaxImagenes:    200,
 		MaxGifs:        50,
 		MaxComandos:    100,
 		MaxBytesImagen: 5 << 20,

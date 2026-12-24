@@ -140,7 +140,7 @@ func TestPropiosComandosCRUDMiniaturaExportarImportar(t *testing.T) {
 	if len(est["comandos"].([]any)) != 4 { // 3 de ejemplo + el nuevo
 		t.Errorf("comandos en /propios: %d", len(est["comandos"].([]any)))
 	}
-	if est["limites"].(map[string]any)["max_imagenes"] != float64(50) {
+	if est["limites"].(map[string]any)["max_imagenes"] != float64(200) {
 		t.Errorf("límites = %v", est["limites"])
 	}
 
