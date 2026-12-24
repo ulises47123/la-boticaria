@@ -219,19 +219,22 @@ func (b *Bot) comandoMica(e *events.Message, pregunta string, rx *reaccion) stri
 	}
 	// Atajo sin IA: un pedido claro («bajá este link https://...», «haceme un sticker» respondiendo a una
 	// imagen) se ejecuta directo. Es más rápido, no gasta consultas y no depende de que el modelo coopere.
+	contenido := events.UnwrapMessage(e.RawMessage)
+	// Desde acá, a la IA (y a la búsqueda en las notas) le llegan variables en lugar de los enlaces.
+	oculta, vars := prepararVariables(contenido, e.Info.ID, pregunta)
 	if acc := b.intencionDirecta(e, pregunta); acc != nil {
-		return b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), *acc, rx)
+		return b.ejecutarAccion(e, contenido, vars, *acc, rx)
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), tiempoIA)
 	defer cancelar()
-	notas, err := b.notasDePregunta(ctx, e, pregunta)
+	notas, err := b.notasDePregunta(ctx, e, vars.ocultar(pregunta))
 	if err != nil {
 		log.Printf("[bot] mica notas: %v", err)
 		b.responder(e, textoNotasFalla)
 		return "error"
 	}
 	herramientas := b.herramientasPara(e)
-	r, err := b.ia.ResponderConHerramientas(ctx, claveChat(e), numeroDe(e), e.Info.PushName, pregunta, notas, herramientas)
+	r, err := b.ia.ResponderConHerramientas(ctx, claveChat(e), numeroDe(e), e.Info.PushName, oculta, notas, herramientas)
 	if err != nil {
 		if texto, ok := textoUsuario(err); ok {
 			b.responder(e, texto)
@@ -241,13 +244,19 @@ func (b *Bot) comandoMica(e *events.Message, pregunta string, rx *reaccion) stri
 		b.responder(e, textoMicaFalla)
 		return "error"
 	}
-	if r.Texto != "" {
-		b.responder(e, fmt.Sprintf("💬 *%s:* %s", b.ia.Nombre(), r.Texto))
+	texto := nombrar(r.Texto)
+	// Si la IA buscó una canción sin explicar nada, se muestran las otras que consideró.
+	if texto == "" && r.Accion != nil && r.Accion.Herramienta == ia.HerramientaMusica && r.Accion.Args["otras"] != "" &&
+		b.razonHerramienta(e, ia.HerramientaMusica) == "" {
+		texto = fmt.Sprintf(textoMusicaOpciones, r.Accion.Args["busqueda"], r.Accion.Args["otras"])
+	}
+	if texto != "" {
+		b.responder(e, fmt.Sprintf("💬 *%s:* %s", b.ia.Nombre(), texto))
 	}
 	if r.Accion == nil {
 		return "ok"
 	}
-	return b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), *r.Accion, rx)
+	return b.ejecutarAccion(e, contenido, vars, *r.Accion, rx)
 }
 
 // iaActiva dice si hay un asistente y está encendido. Con IA apagada el comando se ignora en silencio.

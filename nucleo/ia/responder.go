@@ -165,7 +165,7 @@ func (m *Motor) responder(ctx context.Context, chatID, usuarioID, nombreUsuario,
 				// (algunos proveedores rechazan dos mensajes de usuario seguidos).
 				visible := resp.Texto
 				if visible == "" && resp.Accion != nil {
-					visible = "(Usé la herramienta " + resp.Accion.Herramienta + ".)"
+					visible = resumenAccion(*resp.Accion)
 				}
 				if visible != "" {
 					nuevos = append(nuevos, mensaje{Role: "assistant", Content: visible})
@@ -192,12 +192,25 @@ func (m *Motor) responder(ctx context.Context, chatID, usuarioID, nombreUsuario,
 	return Respuesta{}, ErrorUsuario{Texto: fmt.Sprintf(msgFallaGral, c.Nombre)}
 }
 
+// resumenAccion es lo que queda en la memoria cuando la IA solo usó una herramienta. De una canción se guardan
+// los nombres, para que un «no era esa, la otra» se entienda.
+func resumenAccion(a Accion) string {
+	s := "(Usé la herramienta " + a.Herramienta
+	if a.Herramienta == HerramientaMusica {
+		s += ": " + a.Args["busqueda"]
+		if o := a.Args["otras"]; o != "" {
+			s += ". Otras posibles: " + o
+		}
+	}
+	return s + ".)"
+}
+
 // consultarClave pide la respuesta a una clave. Con herramientas permitidas, primero prueba tool calling nativo
 // (salvo que esa clave y modelo ya se sepan sin soporte). Si el proveedor rechaza tools, reintenta una vez sin
 // ellas y con la instrucción ACCION (plan B). Sin herramientas, es una consulta normal.
 func (m *Motor) consultarClave(ctx context.Context, cl Clave, mensajes []mensaje, permitidas []definicionHerramienta, maxTokens int, temp float64) (Respuesta, error) {
 	if len(permitidas) > 0 && !m.sinSoporteTools(cl) {
-		salida, err := m.pedirChat(ctx, cl, conReglaHerramientas(mensajes), maxTokens, temp, esquemas(permitidas))
+		salida, err := m.pedirChat(ctx, cl, conReglaHerramientas(mensajes, permitidas), maxTokens, temp, esquemas(permitidas))
 		if err == nil {
 			return respuestaDelModelo(salida, permitidas)
 		}
@@ -236,11 +249,36 @@ func respuestaDelModelo(s salidaChat, permitidas []definicionHerramienta) (Respu
 // accionNativa convierte una llamada a herramienta (formato OpenAI) en acción. Argumentos que no son JSON de
 // textos, herramienta no permitida o argumentos incompletos: nil.
 func accionNativa(l llamadaOA, permitidas []definicionHerramienta) *Accion {
-	var args map[string]string
-	if err := json.Unmarshal([]byte(l.Function.Arguments), &args); err != nil {
+	args, ok := leerArgs([]byte(l.Function.Arguments))
+	if !ok {
 		return nil
 	}
 	return accionDe(l.Function.Name, args, permitidas)
+}
+
+// leerArgs lee los argumentos de una herramienta. Acepta textos y listas de textos (algunos modelos mandan
+// "otras" como lista); lo demás se ignora.
+func leerArgs(datos []byte) (map[string]string, bool) {
+	var crudo map[string]any
+	if err := json.Unmarshal(datos, &crudo); err != nil {
+		return nil, false
+	}
+	out := map[string]string{}
+	for k, v := range crudo {
+		switch x := v.(type) {
+		case string:
+			out[k] = x
+		case []any:
+			var partes []string
+			for _, p := range x {
+				if s, ok := p.(string); ok {
+					partes = append(partes, s)
+				}
+			}
+			out[k] = strings.Join(partes, "; ")
+		}
+	}
+	return out, true
 }
 
 // sinSoporteTools dice si esa clave con ese modelo ya se supo que no acepta tools (solo RAM).

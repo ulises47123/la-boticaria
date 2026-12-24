@@ -286,3 +286,29 @@ func TestClaveNuncaApareceEnErrores(t *testing.T) {
 		t.Fatalf("la clave quedó en UltimoError: %q", ultimo)
 	}
 }
+
+func TestArgumentosOpcionalesYListas(t *testing.T) {
+	permitidas := herramientasPermitidas([]string{HerramientaMusica, HerramientaSticker})
+	a := accionNativa(llamadaDe("musica", `{"busqueda":"A","otras":["B","C"]}`), permitidas)
+	if a == nil || !reflect.DeepEqual(a.Args, map[string]string{"busqueda": "A", "otras": "B; C"}) {
+		t.Fatalf("acción = %+v", a)
+	}
+	if got := resumenAccion(*a); got != "(Usé la herramienta musica: A. Otras posibles: B; C.)" {
+		t.Errorf("resumen = %q", got)
+	}
+	if a := accionNativa(llamadaDe("sticker", `{}`), permitidas); a == nil || len(a.Args) != 0 {
+		t.Errorf("sticker sin enlace = %+v", a)
+	}
+	if a := accionNativa(llamadaDe("musica", `{"otras":"B"}`), permitidas); a != nil {
+		t.Errorf("sin búsqueda no hay acción: %+v", a)
+	}
+	if !strings.Contains(reglasDe(permitidas), reglaMusica) || strings.Contains(reglasDe(herramientasPermitidas([]string{HerramientaSticker})), reglaMusica) {
+		t.Error("la regla de música va solo con la herramienta de música")
+	}
+}
+
+func llamadaDe(nombre, argumentos string) llamadaOA {
+	var l llamadaOA
+	l.Function.Name, l.Function.Arguments = nombre, argumentos
+	return l
+}
