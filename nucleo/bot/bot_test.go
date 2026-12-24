@@ -547,3 +547,13 @@ func TestPermitidosSeGuardan(t *testing.T) {
 		t.Fatal("un JID inválido no debe cambiar la lista")
 	}
 }
+
+func (c *convFake) StickerHoja(_ context.Context, texto string) ([][]byte, error) {
+	c.g.reg("conv:StickerHoja:" + texto)
+	return [][]byte{[]byte("hoja1"), []byte("hoja2")}, c.err
+}
+
+func (c *convFake) StickerPartido(context.Context, []byte) ([][]byte, error) {
+	c.g.reg("conv:StickerPartido")
+	return [][]byte{[]byte("parte1"), []byte("parte2")}, c.err
+}

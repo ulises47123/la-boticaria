@@ -33,6 +33,7 @@ const (
 	textoEnviando      = "📤 *Enviando…*"
 	textoListo         = "✅ *Listo*"
 	textoNoSeBajo      = "❌ *No se pudo bajar*"
+	textoCancelado     = "❌ *Cancelado*"
 	textoSinDescargas  = "Las descargas no están disponibles en esta versión."
 	textoPedirBajar    = "*Decime qué bajar*\n/buscar nombre de la canción\n/yt-m nombre o enlace\n/yt nombre o enlace"
 	textoFaltaEnlace   = "*Falta el enlace*\nPegalo después del comando:\n/ins https://vt.tiktok.com/...\nTambién podés pegar varios enlaces juntos, o responder a un video con /ins para convertirlo."
@@ -210,7 +211,7 @@ func (b *Bot) enviarFotos(ctx context.Context, e *events.Message, p *progreso, r
 // o no hay conversor, como imagen. Un sticker no lleva pie: en ese caso el pie va como texto aparte.
 func (b *Bot) enviarFoto(ctx context.Context, chat types.JID, cita *wa.Cita, f descargas.Foto, forzarSticker bool, pie string) error {
 	if forzarSticker || f.ComoSticker {
-		if webp, ok := b.fotoAWebp(ctx, f); ok {
+		if webp, ok := b.fotoAWebp(f); ok {
 			if err := b.enviar(ctx, func(ctx context.Context) error {
 				return b.envio.EnviarSticker(ctx, chat, webp, f.Animada, cita)
 			}); err != nil {
@@ -231,26 +232,21 @@ func (b *Bot) enviarFoto(ctx context.Context, chat types.JID, cita *wa.Cita, f d
 
 // fotoAWebp convierte la foto en sticker (animado si es Animada). Devuelve ok = false si no hay conversor
 // o la conversión falla: entonces la foto se manda como imagen.
-func (b *Bot) fotoAWebp(ctx context.Context, f descargas.Foto) ([]byte, bool) {
+func (b *Bot) fotoAWebp(f descargas.Foto) ([]byte, bool) {
 	conv := b.conversorActual()
 	if conv == nil {
 		return nil, false
 	}
-	ctx, cancelar := context.WithTimeout(ctx, tiempoConversion)
-	defer cancelar()
 	tipo := "imagen"
 	if f.Animada {
 		tipo = "video"
 	}
-	liberar := b.cola(tipo)
-	var webp []byte
-	var err error
-	if f.Animada {
-		webp, err = conv.StickerAnimado(ctx, f.Datos, segundosAnimado)
-	} else {
-		webp, err = conv.StickerDeImagen(ctx, f.Datos)
-	}
-	liberar()
+	webp, err := convertir(b, tipo, func(ctx context.Context) ([]byte, error) {
+		if f.Animada {
+			return conv.StickerAnimado(ctx, f.Datos, segundosAnimado)
+		}
+		return conv.StickerDeImagen(ctx, f.Datos)
+	})
 	if err != nil {
 		log.Printf("[bot] /ins: foto sin sticker, va como imagen: %v", err)
 		return nil, false
@@ -282,7 +278,11 @@ func (b *Bot) pedido(e *events.Message, tipo, texto, inicial string, rx *reaccio
 	p.alEnviar = rx.enviando // ⏳ pasa a 📤 cuando empieza a mandarse el resultado
 	p.iniciar(inicial)
 	if err := trabajo(context.Background(), p); err != nil {
-		p.cerrar(textoNoSeBajo)
+		if errors.Is(err, errDemoro) {
+			p.cerrar(textoCancelado)
+		} else {
+			p.cerrar(textoNoSeBajo)
+		}
 		var deDescargas descargas.ErrorUsuario
 		if errors.As(err, &deDescargas) {
 			log.Printf("[bot] /%s: %s (detalle: %s)", tipo, deDescargas.Texto, deDescargas.Detalle)
@@ -383,16 +383,21 @@ func (b *Bot) comandoCircularEnlace(e *events.Message, enlace string, rx *reacci
 			return err
 		}
 		p.actualizar(textoConvirtiendo)
-		mp4, seg, err := conv.Circular(ctx, v.MP4)
+		res, err := convertir(b, "video", func(ctx context.Context) (c circular, err error) {
+			if c.mp4, c.seg, err = conv.Circular(ctx, v.MP4); err != nil {
+				return c, err
+			}
+			c.ancho, c.alto, _, err = conv.Dimensiones(ctx, c.mp4)
+			return c, err
+		})
+		if errors.Is(err, errDemoro) {
+			return err
+		}
 		if err != nil {
 			log.Printf("[bot] /circular con enlace: %v", err)
 			return ErrorUsuario{Texto: textoCircularFalla}
 		}
-		ancho, alto, _, err := conv.Dimensiones(ctx, mp4)
-		if err != nil {
-			log.Printf("[bot] /circular con enlace: %v", err)
-			return ErrorUsuario{Texto: textoCircularFalla}
-		}
+		mp4, seg, ancho, alto := res.mp4, res.seg, res.ancho, res.alto
 		miniatura := b.miniatura(ctx, mp4)
 		p.actualizar(textoEnviando)
 		return b.envio.EnviarCircular(ctx, e.Info.Chat, mp4, seg, ancho, alto, miniatura, citaDe(e))
