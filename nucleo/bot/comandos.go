@@ -163,7 +163,7 @@ type Comando struct {
 // ListaComandos es la tabla única de comandos que conoce el bot, en el orden que se muestra.
 var ListaComandos = []Comando{
 	{ID: "sticker", Nombre: "Sticker", Descripcion: "Hace un sticker con una foto, un video o un texto.", Ejemplo: "/s  (respondiendo a una foto o video)", Categoria: "basicos", PorDefecto: true},
-	{ID: "sticker_sonido", Nombre: "Sticker con sonido", Descripcion: "Hace un sticker animado con el sonido del video.", Ejemplo: "/sa  (respondiendo a un video)", Categoria: "basicos", PorDefecto: true},
+	{ID: "sticker_sonido", Nombre: "Sticker con sonido", Descripcion: "Hace un sticker animado con el sonido del video.", Ejemplo: "/sa  (respondiendo a un video; -c en círculo, -l por el rectángulo dibujado)", Categoria: "basicos", PorDefecto: true},
 	{ID: "imagen", Nombre: "Sticker a imagen", Descripcion: "Pasa un sticker a imagen PNG.", Ejemplo: "/imagen  (respondiendo a un sticker)", Categoria: "basicos", PorDefecto: true},
 	{ID: "circular", Nombre: "Video circular", Descripcion: "Convierte un video en circular, con un video o un enlace.", Ejemplo: "/circular https://...", Categoria: "basicos", PorDefecto: true},
 	{ID: "buscar", Nombre: "Buscar música", Descripcion: "Busca una canción y la manda como audio.", Ejemplo: "/buscar nombre de la canción", Categoria: "basicos", PorDefecto: true},

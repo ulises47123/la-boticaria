@@ -21,6 +21,7 @@ import (
 
 	"laboticaria/nucleo/ayuda"
 	"laboticaria/nucleo/juegos"
+	"laboticaria/nucleo/medios"
 	"laboticaria/nucleo/propios"
 	"laboticaria/nucleo/wa"
 )
@@ -64,7 +65,7 @@ type Conversor interface {
 	StickerDeImagen(ctx context.Context, imagen []byte) ([]byte, error)
 	StickerDeTexto(ctx context.Context, texto string) ([]byte, error)
 	StickerAnimado(ctx context.Context, video []byte, segundos int) ([]byte, error)
-	StickerConSonido(ctx context.Context, video []byte) (webp []byte, ogg []byte, err error)
+	StickerConSonidoRecortado(ctx context.Context, video []byte, r medios.Recorte) (webp []byte, ogg []byte, err error)
 	Circular(ctx context.Context, video []byte) (mp4 []byte, segundos int, err error)
 	StickerAImagen(ctx context.Context, webp []byte) (png []byte, animado bool, err error)
 	Miniatura(ctx context.Context, video []byte) (jpeg []byte, ancho, alto int, err error)
@@ -554,11 +555,19 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 // comandoSticker implementa /s (conSonido=false) y /sa (conSonido=true).
 // Devuelve el resultado para el registro: ok, uso, duplicado, error_usuario o error.
 func (b *Bot) comandoSticker(e *events.Message, contenido *waE2E.Message, resto string, conSonido bool, rx *reaccion) string {
+	var recorte medios.Recorte
+	if conSonido {
+		var mala string
+		if recorte, mala = banderasSa(resto); mala != "" {
+			b.responder(e, "*La bandera "+mala+" no existe en /sa.*\n"+textoBanderasSa)
+			return "uso"
+		}
+	}
 	medio, hay := buscarMedio(contenido, e.Info.ID)
 	if !hay {
 		// Con un enlace (en el propio mensaje o en el citado) se baja de ahí.
 		if enlace := enlaceDeSticker(resto, contenido); enlace != "" {
-			return b.comandoStickerEnlace(e, enlace, conSonido, rx)
+			return b.comandoStickerEnlace(e, enlace, conSonido, recorte, rx)
 		}
 		if conSonido {
 			b.responder(e, textoSinAudio)
@@ -584,7 +593,7 @@ func (b *Bot) comandoSticker(e *events.Message, contenido *waE2E.Message, resto 
 	if conSonido {
 		cmd = "sa"
 	}
-	clave := cmd + "|" + e.Info.Chat.String() + "|" + medio.ID
+	clave := cmd + claveRecorte(recorte) + "|" + e.Info.Chat.String() + "|" + medio.ID
 	if !b.dup.Tomar(clave, b.reloj()) {
 		log.Printf("[bot] /%s duplicado ignorado (ya se hizo o se está haciendo)", cmd)
 		return "duplicado"
@@ -607,7 +616,7 @@ func (b *Bot) comandoSticker(e *events.Message, contenido *waE2E.Message, resto 
 	liberar := b.cola(medio.Tipo)
 	switch {
 	case conSonido:
-		webp, ogg, err = conv.StickerConSonido(ctx, datos)
+		webp, ogg, err = conv.StickerConSonidoRecortado(ctx, datos, recorte)
 	case animado:
 		webp, err = conv.StickerAnimado(ctx, datos, segundosAnimado)
 	default:
