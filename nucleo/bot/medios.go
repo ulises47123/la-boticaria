@@ -1,10 +1,14 @@
 package bot
 
 import (
+	"log"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // Medio es la imagen o video a convertir: el del propio mensaje o el del mensaje citado.
@@ -61,7 +65,104 @@ func citadoDe(contenido *waE2E.Message) *waE2E.Message {
 	if q == nil {
 		return nil
 	}
-	return events.UnwrapMessage(q)
+	return desenvolver(q)
+}
+
+// desenvolver es events.UnwrapMessage más associatedChildMessage (p. ej. la versión HD de una foto),
+// que whatsmeow no abre.
+func desenvolver(m *waE2E.Message) *waE2E.Message {
+	m = events.UnwrapMessage(m)
+	if hijo := m.GetAssociatedChildMessage().GetMessage(); hijo != nil {
+		return events.UnwrapMessage(hijo)
+	}
+	return m
+}
+
+// Los documentos que llegan con un tipo genérico se reconocen por la extensión del nombre. HEIC no
+// está: el conversor no la lee de forma confiable. Las de video son extensionesVideo.
+var (
+	extensionesAudio = map[string]bool{
+		".mp3": true, ".m4a": true, ".aac": true, ".ogg": true, ".opus": true, ".wav": true, ".flac": true,
+		".amr": true, ".wma": true, ".3ga": true,
+	}
+	extensionesFoto = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true}
+)
+
+// tipoArchivo es medioDe más el audio, con los documentos de tipo genérico: es el criterio de .z y
+// .a. Devuelve "imagen", "video" o "audio". Un tipo real manda sobre la extensión.
+func tipoArchivo(c *waE2E.Message) (string, bool) {
+	if c.GetAudioMessage() != nil {
+		return "audio", true
+	}
+	if t, ok := medioDe(c); ok {
+		return t, true
+	}
+	doc := c.GetDocumentMessage()
+	if doc == nil {
+		return "", false
+	}
+	mime, _, _ := strings.Cut(strings.ToLower(doc.GetMimetype()), ";")
+	switch mime = strings.TrimSpace(mime); {
+	case strings.HasPrefix(mime, "audio/"):
+		return "audio", true
+	case mime != "" && mime != "application/octet-stream" && mime != "application/ogg":
+		return "", false
+	}
+	switch ext := strings.ToLower(filepath.Ext(doc.GetFileName())); {
+	case extensionesAudio[ext]:
+		return "audio", true
+	case extensionesFoto[ext]:
+		return "imagen", true
+	case extensionesVideo[ext]:
+		return "video", true
+	}
+	return "", false
+}
+
+// formaDe nombra los tipos de un mensaje ("ephemeralMessage>imageMessage") para el registro. Solo
+// nombres de campos del protocolo, nunca contenido.
+func formaDe(m *waE2E.Message) string {
+	if m == nil {
+		return "ninguno"
+	}
+	var partes []string
+	m.ProtoReflect().Range(func(campo protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		nombre := string(campo.Name())
+		if nombre == "messageContextInfo" || nombre == "senderKeyDistributionMessage" {
+			return true
+		}
+		if campo.Kind() == protoreflect.MessageKind && !campo.IsList() && !campo.IsMap() {
+			if envoltorio, ok := v.Message().Interface().(*waE2E.FutureProofMessage); ok {
+				nombre += ">" + formaDe(envoltorio.GetMessage())
+			}
+		}
+		partes = append(partes, nombre)
+		return true
+	})
+	if len(partes) == 0 {
+		return "vacío"
+	}
+	sort.Strings(partes)
+	return strings.Join(partes, "+")
+}
+
+// anotarUso deja en el registro por qué un comando terminó en "uso": el motivo, el tipo del mensaje
+// propio y del citado y sus mimetypes. Nada de contenido, nombres, números ni JID.
+func anotarUso(cmd, motivo string, e *events.Message, contenido *waE2E.Message) {
+	mimeDe := func(c *waE2E.Message) string {
+		for _, m := range []interface{ GetMimetype() string }{
+			c.GetDocumentMessage(), c.GetImageMessage(), c.GetVideoMessage(), c.GetAudioMessage(),
+			c.GetStickerMessage(), c.GetPtvMessage(),
+		} {
+			if t := m.GetMimetype(); t != "" {
+				return t
+			}
+		}
+		return ""
+	}
+	log.Printf("[bot] /%s uso: motivo=%s propio=%s mimetype=%.60q citado=%s mimetype_citado=%.60q", cmd, motivo,
+		formaDe(e.RawMessage), mimeDe(contenido),
+		formaDe(contenido.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()), mimeDe(citadoDe(contenido)))
 }
 
 // textoDe es el texto del mensaje, o el pie de foto/video/documento (como el JS).

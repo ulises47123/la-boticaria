@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"strings"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types/events"
@@ -21,10 +20,8 @@ type extractorMp3 interface {
 
 // sonidoDe dice si el mensaje trae algo con sonido: un video o un audio (nota de voz incluida).
 func sonidoDe(c *waE2E.Message) bool {
-	if t, ok := medioDe(c); ok && t == "video" {
-		return true
-	}
-	return c.GetAudioMessage() != nil || strings.HasPrefix(c.GetDocumentMessage().GetMimetype(), "audio/")
+	t, _ := tipoArchivo(c)
+	return t == "video" || t == "audio"
 }
 
 // buscarSonido busca en el propio mensaje y, si no, en el citado.
@@ -42,6 +39,7 @@ func buscarSonido(contenido *waE2E.Message, id string) (Medio, bool) {
 func (b *Bot) comandoAudio(e *events.Message, contenido *waE2E.Message) string {
 	medio, hay := buscarSonido(contenido, e.Info.ID)
 	if !hay {
+		anotarUso("a", "sin_archivo", e, contenido)
 		b.responder(e, textoFaltaSonido)
 		return "uso"
 	}

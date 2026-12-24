@@ -62,6 +62,7 @@ const (
 		"Con las dos cosas guardadas, mandá .zz.\nPara empezar de nuevo: .z borrar"
 	textoJoinVacio      = "No tenés archivos guardados. Empezá con .z"
 	textoJoinBorrado    = "Listo, borré lo que tenías guardado."
+	textoJoinCitadoNo   = "Ese mensaje no tiene una foto, un video ni un audio que pueda usar."
 	textoJoinNoCombina  = "Eso no combina con lo que ya guardaste. Se puede imagen + audio o imagen + video.\nPara empezar de nuevo: .z borrar"
 	textoJoinGrande     = "Ese archivo es muy pesado: el máximo son 64 MB."
 	textoJoinBajaFalla  = "*No pude bajar ese archivo.*\nVolvé a mandarlo al chat y respondelo con .z"
@@ -175,20 +176,14 @@ func piezasDe(carpeta string) map[string]bool {
 
 // piezaDe clasifica el archivo de un mensaje. Los stickers no entran.
 func piezaDe(c *waE2E.Message) (string, bool) {
-	if a := c.GetAudioMessage(); a != nil {
-		if a.GetPTT() {
-			return piezaNota, true
-		}
-		return piezaAudio, true
-	}
-	if strings.HasPrefix(c.GetDocumentMessage().GetMimetype(), "audio/") {
-		return piezaAudio, true
+	if c.GetAudioMessage().GetPTT() {
+		return piezaNota, true
 	}
 	if c.GetStickerMessage() != nil {
 		return "", false
 	}
-	// "imagen" y "video" de medioDe son los mismos nombres de pieza
-	return medioDe(c)
+	// "imagen", "video" y "audio" de tipoArchivo son los mismos nombres de pieza
+	return tipoArchivo(c)
 }
 
 func pesoDe(c *waE2E.Message) uint64 {
@@ -219,6 +214,19 @@ func faltaPara(piezas map[string]bool) string {
 	}
 }
 
+// guardadoDe dice qué tiene el join.
+func guardadoDe(piezas map[string]bool) string {
+	var hay []string
+	for _, p := range []struct{ pieza, nombre string }{
+		{piezaImagen, "una imagen"}, {piezaVideo, "un video"}, {piezaAudio, "un audio"}, {piezaNota, "una nota de voz"},
+	} {
+		if piezas[p.pieza] {
+			hay = append(hay, p.nombre)
+		}
+	}
+	return "Tenés guardado: " + strings.Join(hay, " y ") + "."
+}
+
 // comandoJoin implementa .z [borrar].
 func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto string) string {
 	carpeta := b.joins.carpeta(e)
@@ -245,7 +253,10 @@ func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto str
 		}
 	}
 	if !hay {
-		if piezas := piezasDe(carpeta); len(piezas) > 0 {
+		anotarUso("z", "sin_archivo", e, contenido)
+		if citadoDe(contenido) != nil {
+			b.responder(e, textoJoinCitadoNo)
+		} else if piezas := piezasDe(carpeta); len(piezas) > 0 {
 			b.responder(e, faltaPara(piezas))
 		} else {
 			b.responder(e, textoJoinUso)
@@ -256,7 +267,8 @@ func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto str
 	piezas := piezasDe(carpeta)
 	if pieza == piezaVideo && (piezas[piezaAudio] || piezas[piezaNota]) ||
 		(pieza == piezaAudio || pieza == piezaNota) && piezas[piezaVideo] {
-		b.responder(e, textoJoinNoCombina)
+		anotarUso("z", "no_combina", e, contenido)
+		b.responder(e, textoJoinNoCombina+"\n"+guardadoDe(piezas))
 		return "uso"
 	}
 	if pesoDe(medio) > maxArchivoJoin {
