@@ -18,3 +18,6 @@ Thumbs.db
 # repos embebidos locales
 referencias/
 sitio/
+
+# grafo generado por graphify
+graphify-out/
