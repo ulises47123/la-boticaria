@@ -52,6 +52,8 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.yt <url o texto>` | Descarga video de YouTube |
 | `.yt-m <url o texto>` | Descarga audio de YouTube |
 | `.ins <url>` | Descarga de enlace (Instagram/TikTok/Facebook/X, fotos y videos) |
+| `.ins <url> <url>…` | Hasta 10 enlaces por mensaje: cada video va en su mensaje, con @ de quien lo pidió, título corto y duración |
+| `.ins` (junto con un video o respondiendo a uno) | Convierte el video o GIF a un MP4 que WhatsApp reproduce (hasta 100 MB) |
 | `.recordar <cuándo> <qué>` | Crea un recordatorio (`.recordatorios` lista, `.borrar <n>` borra) |
 | `.nota <texto>` | Agrega una nota personal (`.nota publica <texto>`: pública) |
 

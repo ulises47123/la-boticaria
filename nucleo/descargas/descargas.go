@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -375,9 +376,10 @@ func (d *Descargador) aMp4Compatible(ctx context.Context, archivo, dir string, e
 	if err != nil {
 		return "", infoVideo{}, err
 	}
-	compatible := info.Codec == "h264" && info.PixFmt == "yuv420p"
+	imagenOk := info.Codec == "h264" && info.PixFmt == "yuv420p"
+	audioOk := info.Audio == "" || info.Audio == "aac"
 	reducirAhora := reducir && (max(info.Ancho, info.Alto) > ladoMaximoVideo || info.FPS > fpsMaximoVideo)
-	if compatible && !reducirAhora {
+	if imagenOk && audioOk && !reducirAhora {
 		ok, err := moovAlFrenteArchivo(archivo)
 		if err != nil {
 			return "", infoVideo{}, ErrorUsuario{Texto: "No pude leer el video descargado."}
@@ -388,23 +390,65 @@ func (d *Descargador) aMp4Compatible(ctx context.Context, archivo, dir string, e
 	}
 	em.etapa(EtapaConvirtiendo, 0)
 	salida := filepath.Join(dir, "listo.mp4")
-	var args []string
-	switch {
-	case reducir && (!compatible || reducirAhora):
-		args = argsReducido(archivo, salida, info)
-	case !compatible:
-		args = argsCompatible(archivo, salida)
-	default:
-		args = argsFaststart(archivo, salida)
+	listo := false
+	if imagenOk && !reducirAhora {
+		// la imagen ya sirve: se copia, que es rápido y no pierde calidad. Si no se puede, se recodifica todo
+		args := argsFaststart(archivo, salida)
+		if !audioOk {
+			args = argsSoloAudio(archivo, salida)
+		}
+		err := d.correrFfmpeg(ctx, args)
+		if ctx.Err() != nil {
+			return "", infoVideo{}, ctx.Err()
+		}
+		listo = err == nil
 	}
-	if err := d.correrFfmpeg(ctx, args); err != nil {
-		return "", infoVideo{}, err
+	if !listo {
+		if err := d.recodificar(ctx, archivo, dir, info.Codec, func(origen string) []string {
+			if reducir {
+				return argsReducido(origen, salida, info)
+			}
+			return argsCompatible(origen, salida, info)
+		}); err != nil {
+			return "", infoVideo{}, err
+		}
 	}
 	final, err := d.probar(ctx, salida)
 	if err != nil {
 		return "", infoVideo{}, err
 	}
 	return salida, final, nil
+}
+
+// bsfColor reescribe la cabecera de color a bt709 sin recodificar, por códec (igual que medios/reparar.go).
+var bsfColor = map[string]string{
+	"h264": "h264_metadata=matrix_coefficients=1:colour_primaries=1:transfer_characteristics=1",
+	"hevc": "hevc_metadata=matrix_coefficients=1:colour_primaries=1:transfer_characteristics=1",
+}
+
+// recodificar corre la conversión que arma armar para un origen. Si ffmpeg falla, la repite una vez con el
+// color corregido y tolerando partes dañadas: el ffmpeg del celular (7.1.1) no acepta los videos que traen el
+// espacio de color "reserved". Si tampoco se puede, devuelve el primer error, que es el que dice la causa.
+func (d *Descargador) recodificar(ctx context.Context, origen, dir, codec string, armar func(origen string) []string) error {
+	err := d.correrFfmpeg(ctx, armar(origen))
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	log.Printf("descargas: la conversión falló, reintento con el video reparado")
+	if bsf, ok := bsfColor[codec]; ok {
+		reparado := filepath.Join(dir, "reparado.mkv") // mkv admite cualquier códec de audio
+		if d.correrFfmpeg(ctx, []string{"-i", origen, "-sn", "-dn", "-c", "copy", "-bsf:v", bsf, reparado}) == nil {
+			origen = reparado
+		}
+	}
+	tolerante := []string{"-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err"}
+	if ctx.Err() == nil && d.correrFfmpeg(ctx, append(tolerante, armar(origen)...)) == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // caratula baja la miniatura (15 s como máximo) y la deja en JPEG cuadrado. Si algo falla, devuelve "" y

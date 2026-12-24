@@ -414,7 +414,9 @@ func (d *Descargador) comprimir(ctx context.Context, origen, dir string, segundo
 	salida := filepath.Join(dir, "comprimido.mp4")
 	cctx, cancelar := context.WithTimeout(ctx, tiempoCompresion)
 	defer cancelar()
-	if err := d.correrFfmpeg(cctx, argsComprimir(origen, salida, kbps, lado, info.Ancho, info.Alto)); err != nil {
+	if err := d.recodificar(cctx, origen, dir, info.Codec, func(origen string) []string {
+		return argsComprimir(origen, salida, kbps, lado, info.Ancho, info.Alto)
+	}); err != nil {
 		return "", err
 	}
 	return salida, nil

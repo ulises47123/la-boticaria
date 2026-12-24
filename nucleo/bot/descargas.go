@@ -35,7 +35,7 @@ const (
 	textoNoSeBajo      = "❌ *No se pudo bajar*"
 	textoSinDescargas  = "Las descargas no están disponibles en esta versión."
 	textoPedirBajar    = "*Decime qué bajar*\n/buscar nombre de la canción\n/yt-m nombre o enlace\n/yt nombre o enlace"
-	textoFaltaEnlace   = "*Falta el enlace*\nPegalo después del comando:\n/ins https://vt.tiktok.com/..."
+	textoFaltaEnlace   = "*Falta el enlace*\nPegalo después del comando:\n/ins https://vt.tiktok.com/...\nTambién podés pegar varios enlaces juntos, o responder a un video con /ins para convertirlo."
 	textoPedidoDup     = "Ese pedido ya se está haciendo."
 	textoPedidoUsuario = "Ya tenés varios pedidos en espera. Esperá a que terminen."
 	textoPedidoLlena   = "Hay muchos pedidos en espera. Probá de nuevo en un rato."
@@ -110,25 +110,41 @@ func (b *Bot) comandoDescarga(e *events.Message, cmd, resto string, rx *reaccion
 	case "enlace":
 		forzar, enlace := separarSticker(resto)
 		if enlace == "" {
+			if res, detalle, hay := b.comandoConvertir(e, rx); hay {
+				return res, detalle
+			}
 			b.responder(e, textoFaltaEnlace)
 			return "uso", ""
 		}
+		if enlaces := enlacesDe(enlace); len(enlaces) > 1 {
+			return b.comandoVariosEnlaces(e, enlaces, forzar, rx)
+		}
 		return b.pedido(e, cmd, enlace, textoDescargando(0), rx, func(ctx context.Context, p *progreso) error {
-			ctx = b.contextoCuentaX(ctx, e)
-			r, err := b.descargas().Contenido(ctx, enlace, p.avance)
-			if descargas.VencioCuentaX(ctx) {
-				b.avisarSesionVencidaX()
-			}
+			r, err := b.bajarContenido(ctx, e, enlace, p.avance)
 			if err != nil {
-				return errorDescargaX(err)
-			}
-			if b.bloqueaSensible(e, r) {
-				return descargas.ErrorUsuario{Texto: textoSensibleGrupo}
+				return err
 			}
 			return b.enviarContenido(ctx, e, p, r, forzar)
 		})
 	}
 	return "", ""
+}
+
+// bajarContenido baja un enlace de /ins con la cuenta de X si corresponde, y aplica el filtro de contenido
+// sensible en los grupos.
+func (b *Bot) bajarContenido(ctx context.Context, e *events.Message, enlace string, avance descargas.Avance) (*descargas.Resultado, error) {
+	ctx = b.contextoCuentaX(ctx, e)
+	r, err := b.descargas().Contenido(ctx, enlace, avance)
+	if descargas.VencioCuentaX(ctx) {
+		b.avisarSesionVencidaX()
+	}
+	if err != nil {
+		return nil, errorDescargaX(err)
+	}
+	if b.bloqueaSensible(e, r) {
+		return nil, descargas.ErrorUsuario{Texto: textoSensibleGrupo}
+	}
+	return r, nil
 }
 
 // separarSticker quita el modificador "s" o "sticker" que puede ir antes del enlace de /ins

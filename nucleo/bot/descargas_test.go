@@ -276,7 +276,7 @@ func TestPedidoVacioMuestraAyuda(t *testing.T) {
 	)
 	verificarEventos(t, g, []string{
 		"texto:*Decime qué bajar*\n/buscar nombre de la canción\n/yt-m nombre o enlace\n/yt nombre o enlace",
-		"texto:*Falta el enlace*\nPegalo después del comando:\n/ins https://vt.tiktok.com/...",
+		"texto:" + textoFaltaEnlace,
 	})
 }
 

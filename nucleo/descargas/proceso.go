@@ -167,7 +167,7 @@ func (d *Descargador) correrFfmpeg(ctx context.Context, args []string) error {
 		if stderr.Len() == 0 {
 			return ErrorUsuario{Texto: "No pude ejecutar ffmpeg."}
 		}
-		return tecnico("ffmpeg: "+ultimaLinea(stderr.String()), "No pude convertir el archivo.")
+		return tecnico("ffmpeg: "+motivoFfmpeg(stderr.String()), "No pude convertir el archivo.")
 	}
 	return nil
 }
