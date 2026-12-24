@@ -17,7 +17,8 @@ const qrExito = "success"
 // con QR(); cada renovación reemplaza el anterior. El vínculo termina con el escaneo
 // (success) o con un timeout/error de WhatsApp, que limpian el estado.
 func (c *Cliente) VincularConQR() error {
-	if c.wm.IsLoggedIn() {
+	c.renovarSiBorrado()
+	if c.wm().IsLoggedIn() {
 		return errors.New("ya hay una cuenta vinculada")
 	}
 	c.qrMu.Lock()
@@ -30,11 +31,11 @@ func (c *Cliente) VincularConQR() error {
 	c.qrRenovaciones = 0
 	c.qrMu.Unlock()
 
-	if c.wm.IsConnected() {
-		c.wm.Disconnect()
+	if c.wm().IsConnected() {
+		c.wm().Disconnect()
 	}
 	// El canal vive hasta el final del vínculo; no usa el contexto de la petición HTTP.
-	canal, err := c.wm.GetQRChannel(context.Background())
+	canal, err := c.wm().GetQRChannel(context.Background())
 	if err != nil {
 		c.finQR()
 		return fmt.Errorf("canal QR: %w", err)
@@ -45,8 +46,8 @@ func (c *Cliente) VincularConQR() error {
 	// ConnectContext como vida de la conexión (bucle de nodos, keepalive, reconexión). Si se
 	// cancela al volver de esta función, el stream de vinculación deja de procesarse y el QR
 	// nunca llega. La conexión se cierra con Desconectar.
-	if err := c.wm.ConnectContext(context.Background()); err != nil {
-		c.wm.Disconnect()
+	if err := c.wm().ConnectContext(context.Background()); err != nil {
+		c.wm().Disconnect()
 		c.finQR()
 		return fmt.Errorf("conectar: %w", err)
 	}

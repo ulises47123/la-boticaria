@@ -14,6 +14,7 @@ import (
 	_ "modernc.org/sqlite" // driver SQLite sin cgo, registrado como "sqlite"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -39,7 +40,9 @@ const nombrePlataforma = "Chrome (Linux)"
 // tienen su propio mutex, con secciones cortas.
 type Cliente struct {
 	store           *sqlstore.Container
-	wm              *whatsmeow.Client
+	logger          waLog.Logger
+	actual          atomic.Pointer[whatsmeow.Client] // usar wm(); cambia al desvincular
+	renovarMu       sync.Mutex
 	codigoPendiente atomic.Bool // true tras pedir un código, hasta que se vincule
 
 	qrMu           sync.Mutex
@@ -83,12 +86,40 @@ func Abrir(ctx context.Context, carpeta string) (*Cliente, error) {
 
 	c := &Cliente{
 		store:  contenedor,
-		wm:     whatsmeow.NewClient(dispositivo, logger),
+		logger: logger,
 		sincro: nuevaSincronizacion(plazoListo),
 	}
-	c.wm.EnableAutoReconnect = true
-	c.wm.AddEventHandler(c.manejarEvento)
+	c.usarDispositivo(dispositivo)
 	return c, nil
+}
+
+// wm devuelve el cliente de whatsmeow en uso.
+func (c *Cliente) wm() *whatsmeow.Client {
+	return c.actual.Load()
+}
+
+// usarDispositivo crea un cliente de whatsmeow para ese dispositivo y lo deja en uso.
+func (c *Cliente) usarDispositivo(dispositivo *store.Device) {
+	wm := whatsmeow.NewClient(dispositivo, c.logger)
+	wm.EnableAutoReconnect = true
+	wm.AddEventHandler(c.manejarEvento)
+	c.actual.Store(wm)
+}
+
+// renovarSiBorrado reemplaza el cliente si su dispositivo ya se borró. Pasa al desvincular (desde el
+// panel o desde el teléfono): whatsmeow no deja volver a conectar con un dispositivo borrado, así que
+// sin esto habría que reiniciar el motor para vincular de nuevo.
+func (c *Cliente) renovarSiBorrado() {
+	c.renovarMu.Lock()
+	defer c.renovarMu.Unlock()
+	anterior := c.wm()
+	if !anterior.Store.Deleted {
+		return
+	}
+	anterior.Disconnect()
+	anterior.RemoveEventHandlers()
+	c.codigoPendiente.Store(false)
+	c.usarDispositivo(c.store.NewDevice())
 }
 
 // AlRecibirMensaje fija la función que recibe cada mensaje entrante.
@@ -99,12 +130,13 @@ func (c *Cliente) AlRecibirMensaje(f func(*events.Message)) {
 
 // Conectar abre la conexión con WhatsApp usando la sesión guardada (si existe).
 func (c *Cliente) Conectar() error {
-	if c.wm.IsConnected() {
+	c.renovarSiBorrado()
+	if c.wm().IsConnected() {
 		return nil
 	}
 	c.sincro.conectando()
 	// El contexto de ConnectContext es la vida de la conexión: no puede cancelarse al volver.
-	if err := c.wm.ConnectContext(context.Background()); err != nil {
+	if err := c.wm().ConnectContext(context.Background()); err != nil {
 		c.sincro.reiniciar()
 		return err
 	}
@@ -147,22 +179,23 @@ func (c *Cliente) Progreso() int {
 // VincularConCodigo conecta si hace falta y pide a WhatsApp un código de 8 caracteres
 // para escribir en el teléfono (Dispositivos vinculados > Vincular con número).
 func (c *Cliente) VincularConCodigo(telefono string) (string, error) {
-	if c.wm.IsLoggedIn() {
+	c.renovarSiBorrado()
+	if c.wm().IsLoggedIn() {
 		return "", errors.New("ya hay una cuenta vinculada")
 	}
 	if c.enQR() {
 		return "", errors.New("hay un vínculo por QR en curso")
 	}
-	if !c.wm.IsConnected() {
+	if !c.wm().IsConnected() {
 		// Mismo motivo que en Conectar: el contexto de conexión no puede cancelarse al volver.
-		if err := c.wm.ConnectContext(context.Background()); err != nil {
+		if err := c.wm().ConnectContext(context.Background()); err != nil {
 			return "", fmt.Errorf("conectar: %w", err)
 		}
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancelar()
 	// showPushNotification=true: el teléfono muestra aviso para confirmar.
-	codigo, err := c.wm.PairPhone(ctx, telefono, true, whatsmeow.PairClientChrome, nombrePlataforma)
+	codigo, err := c.wm().PairPhone(ctx, telefono, true, whatsmeow.PairClientChrome, nombrePlataforma)
 	if err != nil {
 		return "", fmt.Errorf("pedir código: %w", err)
 	}
@@ -173,11 +206,11 @@ func (c *Cliente) VincularConCodigo(telefono string) (string, error) {
 // Estado devuelve desconectado, esperando_qr, esperando_codigo o conectado.
 func (c *Cliente) Estado() Estado {
 	switch {
-	case c.wm.IsLoggedIn():
+	case c.wm().IsLoggedIn():
 		return Conectado
 	case c.enQR():
 		return EsperandoQR
-	case c.codigoPendiente.Load() && c.wm.IsConnected():
+	case c.codigoPendiente.Load() && c.wm().IsConnected():
 		return EsperandoCodigo
 	default:
 		return Desconectado
@@ -186,7 +219,7 @@ func (c *Cliente) Estado() Estado {
 
 // Desconectar corta la conexión (la sesión queda guardada en sesion.db).
 func (c *Cliente) Desconectar() {
-	c.wm.Disconnect()
+	c.wm().Disconnect()
 	c.codigoPendiente.Store(false)
 	c.finQR()
 	c.sincro.reiniciar()
@@ -194,21 +227,21 @@ func (c *Cliente) Desconectar() {
 
 // MiJID devuelve el número propio (sin dispositivo). Vacío si no hay cuenta vinculada.
 func (c *Cliente) MiJID() types.JID {
-	if c.wm.Store.ID == nil {
+	if c.wm().Store.ID == nil {
 		return types.EmptyJID
 	}
-	return c.wm.Store.ID.ToNonAD()
+	return c.wm().Store.ID.ToNonAD()
 }
 
 // Identidades devuelve las formas en que WhatsApp puede nombrar la cuenta propia
 // (número @s.whatsapp.net y, si se conoce, identificador @lid).
 func (c *Cliente) Identidades() []types.JID {
 	var ids []types.JID
-	if c.wm.Store.ID != nil {
-		ids = append(ids, c.wm.Store.ID.ToNonAD())
+	if c.wm().Store.ID != nil {
+		ids = append(ids, c.wm().Store.ID.ToNonAD())
 	}
-	if c.wm.Store.LID.User != "" {
-		ids = append(ids, c.wm.Store.LID.ToNonAD())
+	if c.wm().Store.LID.User != "" {
+		ids = append(ids, c.wm().Store.LID.ToNonAD())
 	}
 	return ids
 }

@@ -143,7 +143,7 @@ func (c *Cliente) EnviarGif(ctx context.Context, chat types.JID, mp4 []byte, seg
 
 // InfoGrupo devuelve el nombre, los participantes y los administradores del grupo.
 func (c *Cliente) InfoGrupo(ctx context.Context, grupo types.JID) (*types.GroupInfo, error) {
-	return c.wm.GetGroupInfo(ctx, grupo)
+	return c.wm().GetGroupInfo(ctx, grupo)
 }
 
 // codigoDe convierte la respuesta de WhatsApp a un código: 0 (sin atributo de error) es "200".
@@ -168,7 +168,7 @@ func codigoDe(p []types.GroupParticipant, jid types.JID) (string, bool) {
 // Expulsar saca a un participante del grupo (whatsmeow: UpdateGroupParticipants con ParticipantChangeRemove).
 // Devuelve el código de WhatsApp: "200" si salió bien. Error = no hubo respuesta usable.
 func (c *Cliente) Expulsar(ctx context.Context, grupo, usuario types.JID) (string, error) {
-	p, err := c.wm.UpdateGroupParticipants(ctx, grupo, []types.JID{usuario}, whatsmeow.ParticipantChangeRemove)
+	p, err := c.wm().UpdateGroupParticipants(ctx, grupo, []types.JID{usuario}, whatsmeow.ParticipantChangeRemove)
 	if err != nil {
 		return "", err
 	}
@@ -185,7 +185,7 @@ func (c *Cliente) CambiarAdmin(ctx context.Context, grupo, usuario types.JID, ad
 	if admin {
 		cambio = whatsmeow.ParticipantChangePromote
 	}
-	p, err := c.wm.UpdateGroupParticipants(ctx, grupo, []types.JID{usuario}, cambio)
+	p, err := c.wm().UpdateGroupParticipants(ctx, grupo, []types.JID{usuario}, cambio)
 	if err != nil {
 		return "", err
 	}
@@ -198,24 +198,24 @@ func (c *Cliente) CambiarAdmin(ctx context.Context, grupo, usuario types.JID, ad
 
 // CerrarGrupo deja escribir solo a los admins (true) o a todos (false).
 func (c *Cliente) CerrarGrupo(ctx context.Context, grupo types.JID, cerrado bool) error {
-	return c.wm.SetGroupAnnounce(ctx, grupo, cerrado)
+	return c.wm().SetGroupAnnounce(ctx, grupo, cerrado)
 }
 
 // EliminarMensaje borra un mensaje para todos. autor es quien lo escribió: si no es la cuenta vinculada,
 // hace falta ser admin del grupo.
 func (c *Cliente) EliminarMensaje(ctx context.Context, chat, autor types.JID, id string) error {
-	_, err := c.wm.SendMessage(ctx, chat, c.wm.BuildRevoke(chat, autor, types.MessageID(id)))
+	_, err := c.wm().SendMessage(ctx, chat, c.wm().BuildRevoke(chat, autor, types.MessageID(id)))
 	return err
 }
 
 // SolicitudesIngreso lista las personas que pidieron entrar al grupo (aprobación de miembros).
 func (c *Cliente) SolicitudesIngreso(ctx context.Context, grupo types.JID) ([]types.GroupParticipantRequest, error) {
-	return c.wm.GetGroupRequestParticipants(ctx, grupo)
+	return c.wm().GetGroupRequestParticipants(ctx, grupo)
 }
 
 // AprobarIngreso aprueba solicitudes pendientes. Devuelve el código de cada una (por número de usuario).
 func (c *Cliente) AprobarIngreso(ctx context.Context, grupo types.JID, usuarios []types.JID) (map[string]string, error) {
-	p, err := c.wm.UpdateGroupRequestParticipants(ctx, grupo, usuarios, whatsmeow.ParticipantChangeApprove)
+	p, err := c.wm().UpdateGroupRequestParticipants(ctx, grupo, usuarios, whatsmeow.ParticipantChangeApprove)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +230,7 @@ func (c *Cliente) AprobarIngreso(ctx context.Context, grupo types.JID, usuarios 
 
 // AgregarParticipante agrega un número al grupo (sin pedido previo). Devuelve el código de WhatsApp.
 func (c *Cliente) AgregarParticipante(ctx context.Context, grupo, usuario types.JID) (string, error) {
-	p, err := c.wm.UpdateGroupParticipants(ctx, grupo, []types.JID{usuario}, whatsmeow.ParticipantChangeAdd)
+	p, err := c.wm().UpdateGroupParticipants(ctx, grupo, []types.JID{usuario}, whatsmeow.ParticipantChangeAdd)
 	if err != nil {
 		return "", err
 	}
@@ -243,7 +243,7 @@ func (c *Cliente) AgregarParticipante(ctx context.Context, grupo, usuario types.
 
 // FotoPerfil baja la foto de perfil (imagen completa) de un usuario o grupo. Límite de 5 MB.
 func (c *Cliente) FotoPerfil(ctx context.Context, jid types.JID) ([]byte, error) {
-	info, err := c.wm.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{})
+	info, err := c.wm().GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{})
 	if err != nil {
 		return nil, err
 	}

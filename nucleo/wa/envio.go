@@ -43,9 +43,9 @@ func contextoDe(cita *Cita) *waE2E.ContextInfo {
 // Si iba citando y WhatsApp contesta "not-acceptable" (hay mensajes que no admiten cita),
 // reintenta sin cita.
 func (c *Cliente) enviar(ctx context.Context, chat types.JID, cita *Cita, armar func(*waE2E.ContextInfo) *waE2E.Message) (string, error) {
-	resp, err := c.wm.SendMessage(ctx, chat, armar(contextoDe(cita)))
+	resp, err := c.wm().SendMessage(ctx, chat, armar(contextoDe(cita)))
 	if err != nil && cita != nil && strings.Contains(err.Error(), "not-acceptable") {
-		resp, err = c.wm.SendMessage(ctx, chat, armar(nil))
+		resp, err = c.wm().SendMessage(ctx, chat, armar(nil))
 	}
 	if err == nil {
 		c.enviados.agregar(string(resp.ID))
@@ -60,7 +60,7 @@ func (c *Cliente) enviarSin(ctx context.Context, chat types.JID, cita *Cita, arm
 }
 
 func (c *Cliente) subir(ctx context.Context, datos []byte, tipo whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
-	r, err := c.wm.Upload(ctx, datos, tipo)
+	r, err := c.wm().Upload(ctx, datos, tipo)
 	if err != nil {
 		return r, fmt.Errorf("subir %s: %w", tipo, err)
 	}
@@ -212,8 +212,8 @@ func (c *Cliente) EnviarVideoMencion(ctx context.Context, chat types.JID, mp4 []
 // que devolvió EnviarTexto). Usa el mecanismo de edición de whatsmeow: BuildEdit (send.go:616)
 // envuelve el contenido nuevo en un ProtocolMessage MESSAGE_EDIT que se envía con SendMessage.
 func (c *Cliente) EditarTexto(ctx context.Context, chat types.JID, idMensaje, texto string) error {
-	msg := c.wm.BuildEdit(chat, types.MessageID(idMensaje), &waE2E.Message{Conversation: ptr(texto)})
-	_, err := c.wm.SendMessage(ctx, chat, msg)
+	msg := c.wm().BuildEdit(chat, types.MessageID(idMensaje), &waE2E.Message{Conversation: ptr(texto)})
+	_, err := c.wm().SendMessage(ctx, chat, msg)
 	return err
 }
 
@@ -254,13 +254,13 @@ func (c *Cliente) EnviarCircular(ctx context.Context, chat types.JID, mp4 []byte
 func (c *Cliente) Descargar(ctx context.Context, m *waE2E.Message) ([]byte, error) {
 	switch {
 	case m.GetStickerMessage() != nil:
-		return c.wm.Download(ctx, m.GetStickerMessage())
+		return c.wm().Download(ctx, m.GetStickerMessage())
 	case m.GetImageMessage() != nil:
-		return c.wm.Download(ctx, m.GetImageMessage())
+		return c.wm().Download(ctx, m.GetImageMessage())
 	case m.GetVideoMessage() != nil:
-		return c.wm.Download(ctx, m.GetVideoMessage())
+		return c.wm().Download(ctx, m.GetVideoMessage())
 	case m.GetDocumentMessage() != nil:
-		return c.wm.Download(ctx, m.GetDocumentMessage())
+		return c.wm().Download(ctx, m.GetDocumentMessage())
 	}
 	return nil, errors.New("el mensaje no trae un archivo descargable")
 }
