@@ -34,6 +34,13 @@ type enviadorGrupos interface {
 	FotoPerfil(ctx context.Context, jid types.JID) ([]byte, error)
 }
 
+// enviadorAdministracion son las acciones del módulo de administración (ver administracion_grupo.go).
+type enviadorAdministracion interface {
+	CambiarAdmin(ctx context.Context, grupo, usuario types.JID, admin bool) (string, error)
+	CerrarGrupo(ctx context.Context, grupo types.JID, cerrado bool) error
+	EliminarMensaje(ctx context.Context, chat, autor types.JID, id string) error
+}
+
 // detectorEnviados dice si un mensaje (por id) lo mandó el propio bot: evita que un comando propio
 // responda a su propia respuesta.
 type detectorEnviados interface {
@@ -91,6 +98,13 @@ func (b *Bot) infoGrupo(jid types.JID) (*types.GroupInfo, error) {
 	b.grupos.m[clave] = entradaGrupo{info: info, hasta: ahora.Add(vidaInfoGrupo)}
 	b.grupos.mu.Unlock()
 	return info, nil
+}
+
+// olvidarGrupo borra la info guardada de un grupo: la próxima consulta la pide de nuevo.
+func (b *Bot) olvidarGrupo(jid types.JID) {
+	b.grupos.mu.Lock()
+	defer b.grupos.mu.Unlock()
+	delete(b.grupos.m, jid.String())
 }
 
 // nombreGrupo devuelve el nombre del grupo, o "" si no se puede saber.
@@ -291,8 +305,9 @@ func PalabrasReservadas() []string {
 // Comprobación en compilación: wa.Cliente cumple las interfaces opcionales (si no, los comandos
 // propios, de juegos y de grupo quedarían sin función en silencio).
 var (
-	_ enviadorMedios   = (*wa.Cliente)(nil)
-	_ enviadorGrupos   = (*wa.Cliente)(nil)
-	_ detectorEnviados = (*wa.Cliente)(nil)
-	_ Reaccionador     = (*wa.Cliente)(nil)
+	_ enviadorMedios         = (*wa.Cliente)(nil)
+	_ enviadorGrupos         = (*wa.Cliente)(nil)
+	_ enviadorAdministracion = (*wa.Cliente)(nil)
+	_ detectorEnviados       = (*wa.Cliente)(nil)
+	_ Reaccionador           = (*wa.Cliente)(nil)
 )

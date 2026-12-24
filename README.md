@@ -55,6 +55,17 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.recordar <cuándo> <qué>` | Crea un recordatorio (`.recordatorios` lista, `.borrar <n>` borra) |
 | `.nota <texto>` | Agrega una nota personal (`.nota publica <texto>`: pública) |
 
+Administración de grupos (solo admins; el bot tiene que ser admin del grupo):
+
+| Comando | Qué hace |
+|---|---|
+| `.cerrar` / `.abrir` | Solo escriben los admins / escriben todos |
+| `.promover @persona` / `.degradar @persona` | Da o quita el admin |
+| `.todos <aviso>` | Menciona a todos (no hace falta que el bot sea admin) |
+| `.eliminar` | Respondiendo a un mensaje, lo borra para todos |
+| `.kill @persona` | Saca a alguien (se enciende en Funciones avanzadas) |
+| `.admitir` | Acepta las solicitudes para entrar |
+
 ## Compilar
 
 - Núcleo (Go): `powershell -ExecutionPolicy Bypass -File nucleo/compilar.ps1`

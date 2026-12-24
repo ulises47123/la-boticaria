@@ -61,6 +61,12 @@ const COMANDOS = [
   { id: 'robar', nombre: '/robar', descripcion: 'Intenta robar monedas a otra persona.', ejemplo: '/robar @persona', categoria: 'avanzadas', por_defecto: false },
   { id: 'kill', nombre: '/kill', descripcion: 'Acción avanzada sobre otra persona.', ejemplo: '/kill @persona', categoria: 'avanzadas', por_defecto: false },
   { id: 'admitir', nombre: '/admitir', descripcion: 'Admite a una persona que pidió entrar al grupo.', ejemplo: '/admitir @persona', categoria: 'grupo', por_defecto: true },
+  { id: 'cerrar', nombre: 'Cerrar el grupo', descripcion: 'Solo los admins pueden escribir (el bot tiene que ser admin).', ejemplo: '.cerrar', categoria: 'grupo', por_defecto: true },
+  { id: 'abrir', nombre: 'Abrir el grupo', descripcion: 'Todos pueden volver a escribir (el bot tiene que ser admin).', ejemplo: '.abrir', categoria: 'grupo', por_defecto: true },
+  { id: 'promover', nombre: 'Dar admin', descripcion: 'Hace admin del grupo a una persona.', ejemplo: '.promover @persona', categoria: 'grupo', por_defecto: true },
+  { id: 'degradar', nombre: 'Quitar admin', descripcion: 'Le saca el admin del grupo a una persona.', ejemplo: '.degradar @persona', categoria: 'grupo', por_defecto: true },
+  { id: 'todos', nombre: 'Mencionar a todos', descripcion: 'Manda un aviso que les llega como mención a todos los del grupo.', ejemplo: '.todos mañana hay reunión', categoria: 'grupo', por_defecto: true },
+  { id: 'eliminar', nombre: 'Borrar un mensaje', descripcion: 'Borra para todos el mensaje al que respondés.', ejemplo: '.eliminar  (respondiendo al mensaje)', categoria: 'grupo', por_defecto: true },
 ];
 
 const JUEGOS_AJUSTES = {

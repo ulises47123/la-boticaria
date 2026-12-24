@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -31,6 +32,7 @@ type dobleExt struct {
 	info       *types.GroupInfo
 	pendientes []types.GroupParticipantRequest
 	codigoExp  string
+	errGrupo   error
 	enviados   map[string]bool
 }
 
@@ -59,6 +61,21 @@ func (d *dobleExt) InfoGrupo(context.Context, types.JID) (*types.GroupInfo, erro
 func (d *dobleExt) Expulsar(_ context.Context, _, usuario types.JID) (string, error) {
 	d.reg("expulsar:" + usuario.User)
 	return d.codigoExp, nil
+}
+
+func (d *dobleExt) CambiarAdmin(_ context.Context, _, usuario types.JID, admin bool) (string, error) {
+	d.reg(fmt.Sprintf("admin:%s:%v", usuario.User, admin))
+	return d.codigoExp, nil
+}
+
+func (d *dobleExt) CerrarGrupo(_ context.Context, _ types.JID, cerrado bool) error {
+	d.reg(fmt.Sprintf("cerrado:%v", cerrado))
+	return d.errGrupo
+}
+
+func (d *dobleExt) EliminarMensaje(_ context.Context, _, autor types.JID, id string) error {
+	d.reg("eliminar:" + autor.User + ":" + id)
+	return d.errGrupo
 }
 
 func (d *dobleExt) SolicitudesIngreso(context.Context, types.JID) ([]types.GroupParticipantRequest, error) {

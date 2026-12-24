@@ -24,10 +24,13 @@ func ejecutarGrupo(ctx Contexto, id string, args []string) (Respuesta, error) {
 	if !ctx.EsGrupo {
 		return Respuesta{Texto: "Esto solo funciona en grupos."}, nil
 	}
-	if id == "kill" {
+	switch id {
+	case "kill":
 		return ejecutarKill(ctx)
+	case "admitir":
+		return ejecutarAdmitir(ctx, args)
 	}
-	return ejecutarAdmitir(ctx, args)
+	return ejecutarAdministracion(ctx, id), nil
 }
 
 // esAdminOAdueno: quien pide puede usar comandos de grupo.

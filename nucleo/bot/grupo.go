@@ -11,7 +11,14 @@ import (
 // bienvenidas y despedidas de los comandos propios. Respeta el modo "responder", el chat permitido y la
 // pausa. Sin reacciones. Se registra con wa.Cliente.AlCambiarGrupo.
 func (b *Bot) ManejarCambioGrupo(e *events.GroupInfo) {
-	if e == nil || b.propios == nil || e.JID.IsEmpty() {
+	if e == nil || e.JID.IsEmpty() {
+		return
+	}
+	// Cambió quién está o quién es admin: la info guardada ya no sirve para decidir permisos.
+	if len(e.Join)+len(e.Leave)+len(e.Promote)+len(e.Demote) > 0 {
+		b.olvidarGrupo(e.JID)
+	}
+	if b.propios == nil {
 		return
 	}
 	if !b.chatPermitido(types.MessageInfo{Chat: e.JID, IsGroup: true}) || b.Pausado() {
