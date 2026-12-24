@@ -341,16 +341,26 @@ creador o el dueño). Un `recordame …` a la IA se crea directo si el lector en
 
 La IA puede pedir una acción cuando se lo piden con palabras (`/mica haceme un sticker de esto`,
 `/mica poneme la canción de X`, `/mica bajá este link https://...`, `/mica anotá que el viernes hay reunión`).
-Herramientas (`ia/herramientas.go`): `crear_nota(texto)`, `musica(busqueda)`, `sticker()`, `descargar(url)`, `recordatorio(cuando, texto)`.
+Herramientas (`ia/herramientas.go`): `crear_nota(texto)`, `musica(busqueda, otras?)`, `sticker(link?)`,
+`sticker_sonido(link?)`, `imagen()`, `descargar(link)`, `recordatorio(cuando, texto)`.
+
+- La IA no ve los enlaces ni los archivos del mensaje: recibe variables (`{link1}`, `{imagen}`, `{video}`,
+  `{sticker}`) y el bot las cambia por lo que hay al ejecutar (`bot/variables.go`). Las notas van como están escritas.
+- Canciones descritas (una película, una escena): la IA propone nombres y busca uno; si no está segura, pregunta.
+  Para contestarle hay que volver a escribir `/mica ...`.
 
 - Una acción por mensaje y una sola vuelta: si la IA también escribió texto, se manda primero el texto y después
-  se ejecuta la acción con los mismos comandos de `/nota`, `/buscar`, `/s` e `/ins` (`bot/herramientas_ia.go`).
-- Permisos (los decide el bot y los vuelve a validar al ejecutar): `crear_nota` solo el dueño; `musica` y `sticker`
+  se ejecuta la acción con los mismos comandos de `/nota`, `/buscar`, `/s`, `/sa`, `/imagen` e `/ins` (`bot/herramientas_ia.go`).
+- Permisos (los decide el bot y los vuelve a validar al ejecutar): `crear_nota` solo el dueño; `musica`, los stickers e `imagen`
   cualquiera, con el comando encendido; `descargar` el dueño o un administrador, con `/ins` encendido.
-- `descargar` solo baja una URL que esté literal en el mensaje o en el citado. `sticker` necesita una imagen o video
-  en el mensaje o en el citado.
+- `descargar` solo baja un enlace que esté en el mensaje o en el citado. Los stickers necesitan una imagen, un video
+  o un enlace.
+- Sin usar la IA ni el cupo: bajar un enlace, hacer un sticker (con o sin sonido) y crear un recordatorio cuando el
+  pedido es claro.
 - Cómo se pide: tool calling nativo (formato OpenAI). Si el proveedor o el modelo rechazan `tools` (400/422), se
   reintenta una vez sin tools con la línea `ACCION: {...}` en el sistema; el modelo que no acepta tools se recuerda
   en memoria por clave y modelo. La línea ACCION nunca se muestra ni entra en la memoria de la charla.
+- El razonamiento va siempre en bajo (`esfuerzoRazonamiento` en `ia/cliente.go`; no hay ajuste en el panel): `reasoning.effort`
+  en OpenRouter y `reasoning_effort` en el resto. Si el modelo lo rechaza, se repite sin ese campo y se recuerda.
 - Cuenta como una consulta normal de la IA. Cada uso queda en el log como `[bot] mica: herramienta <nombre>`.
 - Recordatorios: la IA también tiene `recordatorio(cuando, texto)`; ver la sección «Recordatorios».

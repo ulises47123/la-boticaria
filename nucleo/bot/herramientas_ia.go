@@ -1,6 +1,7 @@
 // Herramientas de la IA en el bot: /mica (y /<asistente>) puede pedir crear una nota, buscar música, hacer un
-// sticker o bajar un enlace. El bot decide quién puede pedir cada una y las ejecuta con los mismos comandos que
-// usan /nota, /buscar, /s e /ins; no hay lógica duplicada.
+// sticker (con o sin sonido), pasar un sticker a imagen o bajar un enlace. El bot decide quién puede pedir cada
+// una y las ejecuta con los mismos comandos que usan /nota, /buscar, /s, /sa, /imagen e /ins; no hay lógica
+// duplicada. La IA no ve los enlaces ni los archivos: recibe variables (ver variables.go).
 package bot
 
 import (
@@ -12,6 +13,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 
 	"laboticaria/nucleo/ia"
+	"laboticaria/nucleo/medios"
 )
 
 // Textos de las herramientas de la IA.
@@ -21,14 +23,16 @@ const (
 	textoHerramientaApagada    = "Eso no está disponible ahora."
 	textoStickerSinMedio       = "Respondé a una imagen o video para hacer el sticker."
 	textoDescargaSinEnlace     = "No encontré ese enlace en tu mensaje."
+	textoMusicaOpciones        = "Busco *%s*. Si no es esa, puede ser: %s."
 )
 
 // herramientasOrden son las herramientas en el orden en que se ofrecen a la IA.
-var herramientasOrden = []string{ia.HerramientaCrearNota, ia.HerramientaMusica, ia.HerramientaSticker, ia.HerramientaDescargar,
-	ia.HerramientaRecordatorio}
+var herramientasOrden = []string{ia.HerramientaCrearNota, ia.HerramientaMusica, ia.HerramientaSticker,
+	ia.HerramientaStickerSonido, ia.HerramientaImagen, ia.HerramientaDescargar, ia.HerramientaRecordatorio}
 
 // razonHerramienta dice por qué no se puede usar la herramienta con este mensaje. Vacío si se puede.
-// crear_nota: solo el dueño, con Mis notas encendido. musica y sticker: cualquiera, con su comando encendido.
+// crear_nota: solo el dueño, con Mis notas encendido. musica, stickers e imagen: cualquiera, con su comando
+// encendido.
 // descargar: el dueño o un administrador, con /ins encendido.
 func (b *Bot) razonHerramienta(e *events.Message, herramienta string) string {
 	switch herramienta {
@@ -45,6 +49,14 @@ func (b *Bot) razonHerramienta(e *events.Message, herramienta string) string {
 		}
 	case ia.HerramientaSticker:
 		if !b.comandoEncendido(idComando("s")) {
+			return textoHerramientaApagada
+		}
+	case ia.HerramientaStickerSonido:
+		if !b.comandoEncendido(idComando("sa")) {
+			return textoHerramientaApagada
+		}
+	case ia.HerramientaImagen:
+		if !b.comandoEncendido(idComando("imagen")) {
 			return textoHerramientaApagada
 		}
 	case ia.HerramientaDescargar:
@@ -80,9 +92,9 @@ func (b *Bot) herramientasPara(e *events.Message) []string {
 }
 
 // ejecutarAccion hace lo que pidió la IA. Vuelve a validar el permiso (la IA solo recibe las herramientas
-// permitidas, pero el bot no depende de eso) y, en descargar, que el enlace esté literal en el mensaje o en el
-// citado. Devuelve el resultado para el registro.
-func (b *Bot) ejecutarAccion(e *events.Message, contenido *waE2E.Message, acc ia.Accion, rx *reaccion) string {
+// permitidas, pero el bot no depende de eso) y los enlaces salen solo de las variables del mensaje o del citado.
+// Devuelve el resultado para el registro.
+func (b *Bot) ejecutarAccion(e *events.Message, contenido *waE2E.Message, v variables, acc ia.Accion, rx *reaccion) string {
 	if razon := b.razonHerramienta(e, acc.Herramienta); razon != "" {
 		b.responder(e, razon)
 		return "sin_permiso"
@@ -90,7 +102,7 @@ func (b *Bot) ejecutarAccion(e *events.Message, contenido *waE2E.Message, acc ia
 	log.Printf("[bot] mica: herramienta %s", acc.Herramienta)
 	switch acc.Herramienta {
 	case ia.HerramientaCrearNota:
-		cuerpo := strings.TrimSpace(acc.Args["texto"])
+		cuerpo := strings.TrimSpace(v.restaurar(acc.Args["texto"]))
 		if cuerpo == "" {
 			b.responder(e, textoNotaVacia)
 			return "uso"
@@ -101,44 +113,46 @@ func (b *Bot) ejecutarAccion(e *events.Message, contenido *waE2E.Message, acc ia
 		res, _ := b.comandoDescarga(e, idComando("buscar"), acc.Args["busqueda"], rx)
 		return res
 	case ia.HerramientaSticker:
-		if _, hay := buscarMedio(contenido, e.Info.ID); !hay {
-			b.responder(e, textoStickerSinMedio)
-			return "uso"
-		}
-		return b.comandoSticker(e, contenido, "", false, rx)
+		return b.stickerPedido(e, contenido, v, acc.Args["link"], false, rx)
+	case ia.HerramientaStickerSonido:
+		return b.stickerPedido(e, contenido, v, acc.Args["link"], true, rx)
+	case ia.HerramientaImagen:
+		return b.comandoImagen(e, contenido)
 	case ia.HerramientaDescargar:
-		enlace := acc.Args["url"]
-		if !estaEnMensaje(enlace, textoDe(contenido), textoDe(citadoDe(contenido))) {
+		enlace, ok := v.enlace(acc.Args["link"])
+		if !ok {
 			b.responder(e, textoDescargaSinEnlace)
 			return "uso"
 		}
 		res, _ := b.comandoDescarga(e, "enlace", enlace, rx)
 		return res
 	case ia.HerramientaRecordatorio:
-		return b.crearRecordatorio(e, strings.TrimSpace(acc.Args["cuando"]+" "+acc.Args["texto"]))
+		return b.crearRecordatorio(e, strings.TrimSpace(v.restaurar(acc.Args["cuando"]+" "+acc.Args["texto"])))
 	}
 	return "uso"
 }
 
-// estaEnMensaje dice si el enlace está literal en alguno de los textos, comparando con los espacios normalizados.
-// Un enlace inventado, o que no sea una URL http o https completa, no pasa.
-func estaEnMensaje(enlace string, textos ...string) bool {
-	u := strings.Join(strings.Fields(enlace), " ")
-	if u == "" || reEnlace.FindString(u) != u {
-		return false
+// stickerPedido hace el sticker que pidió la IA: del enlace que nombró; si no nombró ninguno, del archivo del
+// mensaje o del citado, y si no hay archivo, del único enlace que haya.
+func (b *Bot) stickerPedido(e *events.Message, contenido *waE2E.Message, v variables, nombre string, conSonido bool, rx *reaccion) string {
+	if enlace, ok := v.enlace(nombre); ok {
+		return b.comandoStickerEnlace(e, enlace, conSonido, medios.Recorte{}, rx)
 	}
-	for _, t := range textos {
-		if strings.Contains(strings.Join(strings.Fields(t), " "), u) {
-			return true
-		}
+	if _, hay := buscarMedio(contenido, e.Info.ID); hay {
+		return b.comandoSticker(e, contenido, "", conSonido, rx)
 	}
-	return false
+	if len(v.enlaces) == 1 {
+		return b.comandoStickerEnlace(e, v.enlaces[0], conSonido, medios.Recorte{}, rx)
+	}
+	b.responder(e, textoStickerSinMedio)
+	return "uso"
 }
 
 // rePedirDescarga y rePedirSticker reconocen pedidos claros en español (con o sin tildes y faltas comunes).
 var (
 	rePedirDescarga = regexp.MustCompile(`(?i)\b(baj[aáe]|bajame|bajalo|bajarlo|bajar|descarg\w*|guard[aá]me|guardalo)\b`)
 	rePedirSticker  = regexp.MustCompile(`(?i)\b(sticker|stiker|estiker|stikers|stickers|figurita)\b`)
+	rePedirSonido   = regexp.MustCompile(`(?i)\bcon\s+(el\s+|su\s+)?(sonido|audio)\b`)
 )
 
 // intencionDirecta reconoce pedidos que no necesitan a la IA: bajar un enlace que está en el mensaje (o en el
@@ -147,20 +161,21 @@ var (
 func (b *Bot) intencionDirecta(e *events.Message, pregunta string) *ia.Accion {
 	contenido := events.UnwrapMessage(e.RawMessage)
 	if rePedirDescarga.MatchString(pregunta) && b.razonHerramienta(e, ia.HerramientaDescargar) == "" {
-		enlace := reEnlace.FindString(pregunta)
-		if enlace == "" {
-			enlace = reEnlace.FindString(textoDe(citadoDe(contenido)))
-		}
-		if enlace != "" {
-			return &ia.Accion{Herramienta: ia.HerramientaDescargar, Args: map[string]string{"url": enlace}}
+		// link1 es el primer enlace del pedido o, si no tiene, del citado (ver prepararVariables).
+		if _, v := prepararVariables(contenido, e.Info.ID, pregunta); len(v.enlaces) > 0 {
+			return &ia.Accion{Herramienta: ia.HerramientaDescargar, Args: map[string]string{"link": "link1"}}
 		}
 	}
 	if acc := b.intencionRecordatorio(e, pregunta); acc != nil {
 		return acc
 	}
-	if rePedirSticker.MatchString(pregunta) && b.razonHerramienta(e, ia.HerramientaSticker) == "" {
+	herramienta := ia.HerramientaSticker
+	if rePedirSonido.MatchString(pregunta) {
+		herramienta = ia.HerramientaStickerSonido
+	}
+	if rePedirSticker.MatchString(pregunta) && b.razonHerramienta(e, herramienta) == "" {
 		if _, hay := buscarMedio(contenido, e.Info.ID); hay {
-			return &ia.Accion{Herramienta: ia.HerramientaSticker, Args: map[string]string{}}
+			return &ia.Accion{Herramienta: herramienta, Args: map[string]string{}}
 		}
 	}
 	return nil

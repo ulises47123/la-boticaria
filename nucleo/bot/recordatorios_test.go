@@ -132,7 +132,7 @@ func TestAtajoRecordameCreaDirecto(t *testing.T) {
 	if acc == nil || acc.Herramienta != ia.HerramientaRecordatorio {
 		t.Fatalf("el atajo debe reconocer el recordatorio: %+v", acc)
 	}
-	b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), *acc, nil)
+	b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), variables{}, *acc, nil)
 	todos := s.Todos()
 	if len(todos) != 1 || todos[0].Texto != "tengo dentista" {
 		t.Fatalf("recordatorios: %+v", todos)
@@ -174,7 +174,7 @@ func TestHerramientaRecordatorioEjecutaConArgs(t *testing.T) {
 	b := botRec(g, s)
 	e := mensajeDueno(yo, "R1", "recuérdame algo")
 	acc := ia.Accion{Herramienta: ia.HerramientaRecordatorio, Args: map[string]string{"cuando": "mañana a las 9", "texto": "llamar al médico"}}
-	b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), acc, nil)
+	b.ejecutarAccion(e, events.UnwrapMessage(e.RawMessage), variables{}, acc, nil)
 	if todos := s.Todos(); len(todos) != 1 || todos[0].Texto != "llamar al médico" {
 		t.Fatalf("recordatorios: %+v", todos)
 	}

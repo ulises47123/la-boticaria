@@ -46,17 +46,17 @@ func TestHerramientasOfrecidasSegunQuienPide(t *testing.T) {
 		want     []string
 	}{
 		{"otro en privado", func() *events.Message { return mensajeDe(ajeno, "H1", "/mica hola", "Ana") }, true, true, nil,
-			[]string{"musica", "sticker"}},
+			[]string{"musica", "sticker", "sticker_sonido", "imagen"}},
 		{"admin en privado", func() *events.Message { return mensajeDe(otro, "H2", "/mica hola", "Ana") }, true, true, nil,
-			[]string{"musica", "sticker", "descargar"}},
+			[]string{"musica", "sticker", "sticker_sonido", "imagen", "descargar"}},
 		{"dueño en Yo", func() *events.Message { return mensajeDueno(yo, "H3", "/mica hola") }, true, true, nil,
-			[]string{"crear_nota", "musica", "sticker", "descargar"}},
+			[]string{"crear_nota", "musica", "sticker", "sticker_sonido", "imagen", "descargar"}},
 		{"dueño sin Mis notas", func() *events.Message { return mensajeDueno(yo, "H4", "/mica hola") }, false, true, nil,
-			[]string{"musica", "sticker", "descargar"}},
+			[]string{"musica", "sticker", "sticker_sonido", "imagen", "descargar"}},
 		{"sin descargas", func() *events.Message { return mensajeDueno(yo, "H5", "/mica hola") }, true, false, nil,
-			[]string{"crear_nota", "sticker"}},
+			[]string{"crear_nota", "sticker", "sticker_sonido", "imagen"}},
 		{"sticker apagado", func() *events.Message { return mensajeDueno(yo, "H6", "/mica hola") }, true, true,
-			map[string]bool{"sticker": false}, []string{"crear_nota", "musica", "descargar"}},
+			map[string]bool{"sticker": false}, []string{"crear_nota", "musica", "sticker_sonido", "imagen", "descargar"}},
 	}
 	for _, c := range casos {
 		g := &grabador{ident: []types.JID{yo}}
@@ -132,15 +132,15 @@ func TestDescargarSoloConEnlaceLiteralYPermiso(t *testing.T) {
 		llamada string
 		evento  string
 	}{
-		{"dueño con el enlace en el mensaje", mensajeDueno(yo, "C1", "/mica bajá "+enlace), ia.Accion{Herramienta: "descargar", Args: map[string]string{"url": enlace}},
+		{"dueño con el enlace en el mensaje", mensajeDueno(yo, "C1", "/mica bajá "+enlace), ia.Accion{Herramienta: "descargar", Args: map[string]string{"link": "link1"}},
 			"contenido:" + enlace, "video:75:480x270"},
 		{"admin con el enlace en el citado", evento(otro, "C2", conCita("/mica bajá esto", "S1", texto(enlace)), false),
-			ia.Accion{Herramienta: "descargar", Args: map[string]string{"url": enlace}}, "contenido:" + enlace, "video:75:480x270"},
-		{"enlace inventado", mensajeDueno(yo, "C3", "/mica bajá algo"), ia.Accion{Herramienta: "descargar", Args: map[string]string{"url": "https://otro.example/x"}},
+			ia.Accion{Herramienta: "descargar", Args: map[string]string{"link": "link1"}}, "contenido:" + enlace, "video:75:480x270"},
+		{"URL inventada en vez de variable", mensajeDueno(yo, "C3", "/mica bajá algo"), ia.Accion{Herramienta: "descargar", Args: map[string]string{"link": "https://otro.example/x"}},
 			"", "texto:" + textoDescargaSinEnlace},
-		{"no es una URL", mensajeDueno(yo, "C4", "/mica bajá x.example"), ia.Accion{Herramienta: "descargar", Args: map[string]string{"url": "x.example"}},
+		{"variable que no existe", mensajeDueno(yo, "C4", "/mica bajá x.example"), ia.Accion{Herramienta: "descargar", Args: map[string]string{"link": "link2"}},
 			"", "texto:" + textoDescargaSinEnlace},
-		{"otro que no es admin", mensajeDe(ajeno, "C5", "/mica bajá "+enlace, "Ana"), ia.Accion{Herramienta: "descargar", Args: map[string]string{"url": enlace}},
+		{"otro que no es admin", mensajeDe(ajeno, "C5", "/mica bajá "+enlace, "Ana"), ia.Accion{Herramienta: "descargar", Args: map[string]string{"link": "link1"}},
 			"", "texto:Eso solo lo puede hacer el dueño o un administrador."},
 	}
 	for _, c := range casos {
@@ -208,26 +208,6 @@ func TestSinAccionSoloTexto(t *testing.T) {
 	correr(botHerramientas(g, a, nil, bajadorConCancion(), nil, nil), mensajeDe(ajeno, "N1", "/mica hola", "Ana"))
 	if !reflect.DeepEqual(g.lista(), []string{"texto:💬 *Mica:* Hola"}) {
 		t.Fatalf("eventos = %q", g.lista())
-	}
-}
-
-func TestEstaEnMensajeSoloURLLiterales(t *testing.T) {
-	casos := []struct {
-		enlace string
-		textos []string
-		want   bool
-	}{
-		{"https://x.example/v/1", []string{"bajá   https://x.example/v/1  gracias"}, true},
-		{"https://x.example/v/1", []string{"", "https://x.example/v/1"}, true},
-		{"https://x.example/v/2", []string{"https://x.example/v/1"}, false},
-		{"https://x.example/v/1", []string{"sin enlace"}, false},
-		{"x.example/v/1", []string{"x.example/v/1"}, false},
-		{"", []string{"algo"}, false},
-	}
-	for _, c := range casos {
-		if got := estaEnMensaje(c.enlace, c.textos...); got != c.want {
-			t.Errorf("estaEnMensaje(%q, %q) = %v; se esperaba %v", c.enlace, c.textos, got, c.want)
-		}
 	}
 }
 

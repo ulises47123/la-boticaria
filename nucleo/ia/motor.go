@@ -22,16 +22,17 @@ var errNoExiste = errors.New("No encontré esa clave.")
 // Motor guarda la configuración en disco y atiende las consultas.
 // Todo lo que cambia (cfg, pausas, usuarios, diario) se toca con mu tomado.
 type Motor struct {
-	mu       sync.Mutex
-	ruta     string
-	cfg      Config
-	pausas   map[string]time.Time  // claves en pausa por 429 (solo RAM)
-	usuarios map[string]*usuario   // memoria temporal por usuario (solo RAM)
-	diario   map[string]*conteoDia // consultas de hoy por usuario (solo RAM)
-	sinTools map[string]bool       // clave|modelo que no acepta tools (solo RAM; ver responder.go)
-	ahora    func() time.Time      // reloj; los tests lo cambian
-	timeout  time.Duration         // tiempo máximo por intento
-	cliente  *http.Client
+	mu              sync.Mutex
+	ruta            string
+	cfg             Config
+	pausas          map[string]time.Time  // claves en pausa por 429 (solo RAM)
+	usuarios        map[string]*usuario   // memoria temporal por usuario (solo RAM)
+	diario          map[string]*conteoDia // consultas de hoy por usuario (solo RAM)
+	sinTools        map[string]bool       // clave|modelo que no acepta tools (solo RAM; ver responder.go)
+	sinRazonamiento map[string]bool       // clave+modelo que no aceptan el esfuerzo de razonamiento
+	ahora           func() time.Time      // reloj; los tests lo cambian
+	timeout         time.Duration         // tiempo máximo por intento
+	cliente         *http.Client
 }
 
 // Nuevo carga la configuración de rutaConfig. Si el archivo no existe, lo crea con valores por defecto.
