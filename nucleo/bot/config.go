@@ -76,7 +76,7 @@ type Config struct {
 	JuegosActivos bool `json:"juegos_activos,omitempty"`
 	// AvanzadasActivas: sin esto, ningún comando de la categoría "avanzadas" funciona.
 	AvanzadasActivas bool `json:"avanzadas_activas,omitempty"`
-	// Canales: canal de WhatsApp activado por grupo (ver canal.go).
+	// Canales: canal de WhatsApp activado por chat (ver canal.go).
 	Canales map[string]CanalGrupo `json:"canales,omitempty"`
 	// CuentaX: quién usa la cuenta de X, vxTwitter y contenido sensible en grupos (cuentax.go).
 	CuentaX CuentaX `json:"cuenta_x"`

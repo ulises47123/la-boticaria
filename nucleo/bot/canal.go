@@ -1,10 +1,11 @@
 package bot
 
-// Canal por grupo (.canal): el resultado de cada pedido se publica primero en un canal de WhatsApp y
-// llega al grupo después de una espera al azar.
+// Canal por chat (.canal, en un grupo o en un privado): el resultado de cada pedido se publica primero
+// en un canal de WhatsApp y llega a quien lo pidió (ese grupo o privado) después de una espera al azar.
+// En un chat sin canal va directo y ahí termina.
 //
-// Por cada pedido: se publica en el canal, se esperan 105 ms, se tira un dado de 6 lados y se espera
-// lo que diga la cara antes de reenviar al grupo. La cara que sale es la "random time". La escalera
+// Por cada pedido: se publica en el canal, se esperan 15 ms, se tira un dado de 6 lados y se espera
+// lo que diga la cara antes de reenviar al grupo. El tiempo de la cara que sale es randomTime. La escalera
 // va de 40 s a 5 minutos en saltos iguales de 52 s:
 //
 //	cara 1:  40 s
@@ -15,8 +16,8 @@ package bot
 //	cara 6: 300 s (5 min)
 //
 // Si un pedido da varios archivos (varias fotos, carátula y canción), comparten una sola tirada y
-// llegan juntos, en orden, con 105 ms entre uno y otro. Los pedidos esperando se guardan en memoria:
-// si se cierra la app antes de que se cumpla el plazo, no llegan al grupo (ya están en el canal).
+// llegan juntos, en orden, con 15 ms entre uno y otro. Los pedidos esperando se guardan en memoria:
+// si se cierra la app antes de que se cumpla el plazo, no llegan al chat (ya están en el canal).
 
 import (
 	"context"
@@ -35,7 +36,7 @@ import (
 )
 
 // pausaCanal es la espera antes de tirar el dado y entre dos envíos de un mismo pedido.
-const pausaCanal = 105 * time.Millisecond
+const pausaCanal = 15 * time.Millisecond
 
 // escaleraDado es el tiempo de cada cara del dado (la cara n es escaleraDado[n-1]).
 var escaleraDado = [6]time.Duration{
@@ -46,17 +47,16 @@ var escaleraDado = [6]time.Duration{
 const (
 	textoCanalUso = "Escribí .canal y el enlace del canal para activarlo, o .canal off para apagarlo.\n" +
 		"El número del bot tiene que ser administrador del canal."
-	textoCanalSoloGrupo = "El canal se activa dentro de un grupo."
 	textoCanalSinAdmin  = "No puedo publicar en ese canal: hacé administrador del canal al número del bot y probá de nuevo."
 	textoCanalNoHallado = "No encontré ese canal. Revisá el enlace."
 	textoCanalNoDispo   = "Los canales no están disponibles en esta versión."
-	textoCanalApagado   = "Canal apagado: los pedidos vuelven a llegar directo al grupo."
-	textoCanalNo        = "Este grupo no tiene canal activado."
+	textoCanalApagado   = "Canal apagado: los pedidos vuelven a llegar directo a este chat."
+	textoCanalNo        = "Este chat no tiene canal activado."
 )
 
 var reCanal = regexp.MustCompile(`https?://(?:www\.)?whatsapp\.com/channel/[A-Za-z0-9_-]+`)
 
-// CanalGrupo es el canal que un grupo tiene activado (se guarda en config.json).
+// CanalGrupo es el canal que un chat tiene activado (se guarda en config.json).
 type CanalGrupo struct {
 	JID    string `json:"jid"`
 	Nombre string `json:"nombre"`
@@ -99,10 +99,6 @@ func (b *Bot) fijarCanal(chat types.JID, c *CanalGrupo) error {
 
 // comandoCanal implementa .canal [enlace|off] (solo dueño y administradores del bot).
 func (b *Bot) comandoCanal(e *events.Message, resto string) string {
-	if e.Info.Chat.Server != types.GroupServer {
-		b.responder(e, textoCanalSoloGrupo)
-		return "uso"
-	}
 	a := strings.TrimSpace(resto)
 	actual, hay := b.canalDe(e.Info.Chat)
 	switch {
@@ -149,12 +145,12 @@ func (b *Bot) comandoCanal(e *events.Message, resto string) string {
 		return b.fallo(e, textoBotNoGuardo, err)
 	}
 	b.responder(e, "Canal activado: *"+canal.Nombre+"*.\n"+
-		"Desde ahora, lo que se pida en este grupo *se publica en ese canal* (lo ve cualquiera que lo siga) "+
+		"Desde ahora, lo que se pida en este chat *se publica en ese canal* (lo ve cualquiera que lo siga) "+
 		"y llega acá entre 40 segundos y 5 minutos después. Para apagarlo: .canal off")
 	return "ok"
 }
 
-// salidaCanal es el Enviador por el que salen los resultados de los pedidos. En un grupo sin canal
+// salidaCanal es el Enviador por el que salen los resultados de los pedidos. En un chat sin canal
 // manda directo; con canal, publica y programa el reenvío.
 type salidaCanal struct {
 	Enviador // envío directo (y todo lo que no son archivos)
@@ -166,7 +162,7 @@ type salidaCanal struct {
 
 type lote struct{ envios []func(context.Context) error }
 
-// pasar publica las partes en el canal del chat y deja el envío al grupo para más tarde. Sin canal,
+// pasar publica las partes en el canal del chat y deja el envío al chat para más tarde. Sin canal,
 // o si no se pudo publicar, manda directo.
 func (s *salidaCanal) pasar(ctx context.Context, chat types.JID, cita *wa.Cita, partes []wa.Publicacion,
 	mandar func(context.Context, *wa.Cita) error) error {
@@ -209,10 +205,10 @@ func (s *salidaCanal) programar(chat types.JID, cita *wa.Cita, envio func(contex
 		defer s.b.trabajos.Done()
 		s.b.dormir(pausaCanal)
 		cara := s.b.dado(len(escaleraDado))
-		espera := escaleraDado[cara-1]
-		log.Printf("[bot] canal: salió %d, reenvío en %s", cara, espera)
-		s.b.avisarEspera(chat, cita, espera)
-		s.b.dormir(espera)
+		randomTime := escaleraDado[cara-1]
+		log.Printf("[bot] canal: salió %d, reenvío en %s", cara, randomTime)
+		s.b.avisarEspera(chat, cita, randomTime)
+		s.b.dormir(randomTime)
 
 		s.mu.Lock()
 		envios := s.lotes[clave].envios
@@ -227,7 +223,7 @@ func (s *salidaCanal) programar(chat types.JID, cita *wa.Cita, envio func(contex
 				s.b.dormir(pausaCanal)
 			}
 			if err := s.b.enviar(context.Background(), f); err != nil {
-				log.Printf("[bot] canal: no pude reenviar al grupo: %v", err)
+				log.Printf("[bot] canal: no pude reenviar: %v", err)
 			}
 		}
 	}()

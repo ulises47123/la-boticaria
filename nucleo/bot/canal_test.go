@@ -117,9 +117,9 @@ func TestCanalPublicaEsperaYReenvia(t *testing.T) {
 		t.Fatalf("eventos:\n%s", todo)
 	}
 	// El envío falso no tarda, así que el lote puede cerrarse antes de la segunda imagen: en ese
-	// caso hay dos tiradas. Cada tirada espera 105 ms y después el tiempo de la cara.
+	// caso hay dos tiradas. Cada tirada espera 15 ms y después el tiempo de la cara.
 	e := esperas()
-	if len(e) < 2 || e[0] != 105*time.Millisecond || !hayEspera(e, 5*time.Minute) {
+	if len(e) < 2 || e[0] != 15*time.Millisecond || !hayEspera(e, 5*time.Minute) {
 		t.Fatalf("esperas: %v", e)
 	}
 	if !strings.Contains(todo, "Llega acá en 5 min._") {
@@ -253,5 +253,34 @@ func TestCanalTextoDespuesDeLosArchivos(t *testing.T) {
 	uno, dos, id := strings.Index(todo, "sticker:uno"), strings.Index(todo, "sticker:dos"), strings.Index(todo, "texto:ID: 1")
 	if uno < 0 || dos < uno || id < dos {
 		t.Fatalf("orden:\n%s", todo)
+	}
+}
+
+func TestCanalEnPrivado(t *testing.T) {
+	c := &conCanales{grabador: &grabador{}, puede: true}
+	b, esperas := botConCanal(t, c, 2)
+
+	// Sin canal: va directo a la persona y termina.
+	_ = b.salida.EnviarImagen(context.Background(), otro, []byte("x"), "image/png", "", &wa.Cita{ID: "p1"})
+	b.Esperar()
+	if l := c.lista(); len(l) != 1 || l[0] != "imagen:image/png:" || len(esperas()) != 0 {
+		t.Fatalf("eventos: %v %v", l, esperas())
+	}
+
+	b.Manejar(evento(otro, "2", texto(".canal https://whatsapp.com/channel/AbC123"), true))
+	b.Esperar()
+	if _, hay := b.canalDe(otro); !hay {
+		t.Fatalf("no se activó en el privado: %v", c.lista())
+	}
+	c.eventos = nil
+	_ = b.salida.EnviarImagen(context.Background(), otro, []byte("x"), "image/png", "", &wa.Cita{ID: "p3"})
+	b.Esperar()
+	todo := strings.Join(c.lista(), "\n")
+	if !strings.HasPrefix(todo, "canal:imagen") || !strings.Contains(todo, "reenviada") {
+		t.Fatalf("eventos:\n%s", todo)
+	}
+	want := []time.Duration{15 * time.Millisecond, 92 * time.Second}
+	if e := esperas(); len(e) != 2 || e[0] != want[0] || e[1] != want[1] {
+		t.Fatalf("esperas: %v", e)
 	}
 }
