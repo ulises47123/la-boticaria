@@ -50,6 +50,18 @@ var catalogo = []Info{
 	// ---- grupo: admitir gente que pidió entrar (o agregar un número). Encendido, como en escritorio. ----
 	{ID: "admitir", Nombre: "Admitir", Descripcion: "Acepta las solicitudes para entrar, o agrega un número.", Ejemplo: ".admitir 5492215555555",
 		Alias: []string{"aceptar", "add", "agregar"}, Categoria: "grupo", PorDefecto: true, SoloGrupos: true, SoloAdmins: true},
+	{ID: "cerrar", Nombre: "Cerrar el grupo", Descripcion: "Solo los admins pueden escribir (el bot tiene que ser admin).", Ejemplo: ".cerrar",
+		Alias: []string{"cerrargrupo"}, Categoria: "grupo", PorDefecto: true, SoloGrupos: true, SoloAdmins: true},
+	{ID: "abrir", Nombre: "Abrir el grupo", Descripcion: "Todos pueden volver a escribir (el bot tiene que ser admin).", Ejemplo: ".abrir",
+		Alias: []string{"abrirgrupo"}, Categoria: "grupo", PorDefecto: true, SoloGrupos: true, SoloAdmins: true},
+	{ID: "promover", Nombre: "Dar admin", Descripcion: "Hace admin del grupo a una persona.", Ejemplo: ".promover @persona",
+		Alias: []string{"daradmin", "promote"}, Categoria: "grupo", PorDefecto: true, SoloGrupos: true, SoloAdmins: true},
+	{ID: "degradar", Nombre: "Quitar admin", Descripcion: "Le saca el admin del grupo a una persona.", Ejemplo: ".degradar @persona",
+		Alias: []string{"quitaradmin", "demote"}, Categoria: "grupo", PorDefecto: true, SoloGrupos: true, SoloAdmins: true},
+	{ID: "todos", Nombre: "Mencionar a todos", Descripcion: "Manda un aviso que les llega como mención a todos los del grupo.", Ejemplo: ".todos mañana hay reunión",
+		Alias: []string{"tagall", "avisar"}, Categoria: "grupo", PorDefecto: true, SoloGrupos: true, SoloAdmins: true},
+	{ID: "eliminar", Nombre: "Borrar un mensaje", Descripcion: "Borra para todos el mensaje al que respondés.", Ejemplo: ".eliminar  (respondiendo al mensaje)",
+		Alias: []string{"del", "delete"}, Categoria: "grupo", PorDefecto: true, SoloGrupos: true, SoloAdmins: true},
 
 	// ---- interacciones con GIF (diversión). El GIF lo busca el bot; el motor da la frase. Apagadas. ----
 	{ID: "matar", Nombre: "Matar", Descripcion: "Eliminar a alguien en una batalla ficticia.", Ejemplo: "/matar @persona", Categoria: "juegos"},

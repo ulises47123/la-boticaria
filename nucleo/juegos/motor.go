@@ -40,7 +40,7 @@ type Contexto struct {
 type Respuesta struct {
 	Texto     string
 	Menciones []string
-	Accion    string // "" normalmente; "expulsar" | "admitir"
+	Accion    string // "" normalmente; "expulsar" | "admitir" | "cerrar" | "abrir" | "promover" | "degradar" | "todos" | "eliminar"
 	Objetivo  string
 	Foto      string // ID cuya foto de perfil va con el texto (solo /economia)
 }
@@ -184,7 +184,7 @@ func (m *Motor) Ejecutar(ctx Contexto, id string, args []string) (Respuesta, err
 		}
 	}
 
-	if id == "kill" || id == "admitir" {
+	if esDeGrupo(id) {
 		return ejecutarGrupo(ctx, id, limpios)
 	}
 	if esInteraccion(id) {

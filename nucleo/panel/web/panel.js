@@ -724,9 +724,10 @@
 
   function tarjetaAccesos() {
     return el('section', { class: 'tarjeta' },
-      el('h2', {}, 'Juegos, avanzadas, propios y ayuda'),
-      el('p', { class: 'ayuda' }, 'Juegos y economía, funciones avanzadas (que actúan sobre otras personas), tus comandos con imágenes y GIF, y el mensaje que responde .ayuda.'),
+      el('h2', {}, 'Administración, juegos, avanzadas, propios y ayuda'),
+      el('p', { class: 'ayuda' }, 'Administración de grupos, juegos y economía, funciones avanzadas (que actúan sobre otras personas), tus comandos con imágenes y GIF, y el mensaje que responde .ayuda.'),
       el('div', { class: 'botones' },
+        el('button', { type: 'button', class: 'boton', on: { click: () => mostrar('comandos/grupo') } }, 'Administración'),
         el('button', { type: 'button', class: 'boton', on: { click: () => mostrar('comandos/juegos') } }, 'Juegos'),
         el('button', { type: 'button', class: 'boton', on: { click: () => mostrar('comandos/avanzadas') } }, 'Funciones avanzadas'),
         el('button', { type: 'button', class: 'boton', on: { click: () => mostrar('comandos/propios') } }, 'Comandos propios'),
@@ -1049,7 +1050,7 @@
 
   async function vistaAvanzadas() {
     ajustes = await api('GET', '/ajustes');
-    const items = (ajustes.lista_comandos || []).filter((c) => c.categoria === 'avanzadas' || c.categoria === 'grupo');
+    const items = (ajustes.lista_comandos || []).filter((c) => c.categoria === 'avanzadas');
     const avanzadasOn = !!ajustes.avanzadas_activas;
     return el('div', {},
       tarjetaMaestro('avanzadas_activas', 'Funciones avanzadas',
@@ -1057,6 +1058,15 @@
         true),
       seccionesComandos(items, (c) => filaComando(c, c.categoria === 'avanzadas' && !avanzadasOn && comandoEncendido(c)
         ? ['Apagado por el interruptor general de arriba.'] : [])));
+  }
+
+  async function vistaGrupo() {
+    ajustes = await api('GET', '/ajustes');
+    const items = (ajustes.lista_comandos || []).filter((c) => c.categoria === 'grupo');
+    return el('div', {},
+      el('p', { class: 'ayuda' }, 'Solo los pueden usar los admins del grupo, el dueño y los administradores del bot. Para casi todos, el bot también tiene que ser admin del grupo.'),
+      seccionesComandos(items, (c) => filaComando(c, [])),
+      el('p', { class: 'ayuda' }, 'Para sacar gente con .kill, encendelo en Funciones avanzadas.'));
   }
 
   const ETIQUETAS_SECCION = { diario: 'Diario', trabajar: 'Trabajar', crimen: 'Crimen', robar: 'Robar', caraocruz: 'Cara o cruz', ruleta: 'Ruleta', ranking: 'Ranking' };
@@ -3459,6 +3469,7 @@
   const VISTAS = { inicio: vistaInicio, comandos: vistaComandos, ia: vistaIA, mas: vistaMas };
   // Pantallas hijas: "padre" es la pestaña que queda marcada; "fn" arma el contenido
   const SUBVISTAS = {
+    'comandos/grupo': { padre: 'comandos', titulo: 'Administración de grupo', fn: vistaGrupo },
     'comandos/juegos': { padre: 'comandos', titulo: 'Juegos y economía', fn: vistaJuegos },
     'comandos/avanzadas': { padre: 'comandos', titulo: 'Funciones avanzadas', fn: vistaAvanzadas },
     'comandos/propios': { padre: 'comandos', titulo: 'Comandos propios', fn: vistaPropios },

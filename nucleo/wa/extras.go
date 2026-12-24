@@ -179,6 +179,35 @@ func (c *Cliente) Expulsar(ctx context.Context, grupo, usuario types.JID) (strin
 	return codigo, nil
 }
 
+// CambiarAdmin da (true) o quita (false) el admin del grupo a un participante. Devuelve el código de WhatsApp.
+func (c *Cliente) CambiarAdmin(ctx context.Context, grupo, usuario types.JID, admin bool) (string, error) {
+	cambio := whatsmeow.ParticipantChangeDemote
+	if admin {
+		cambio = whatsmeow.ParticipantChangePromote
+	}
+	p, err := c.wm.UpdateGroupParticipants(ctx, grupo, []types.JID{usuario}, cambio)
+	if err != nil {
+		return "", err
+	}
+	codigo, ok := codigoDe(p, usuario)
+	if !ok {
+		return "", errors.New("WhatsApp no devolvió el resultado del cambio de admin")
+	}
+	return codigo, nil
+}
+
+// CerrarGrupo deja escribir solo a los admins (true) o a todos (false).
+func (c *Cliente) CerrarGrupo(ctx context.Context, grupo types.JID, cerrado bool) error {
+	return c.wm.SetGroupAnnounce(ctx, grupo, cerrado)
+}
+
+// EliminarMensaje borra un mensaje para todos. autor es quien lo escribió: si no es la cuenta vinculada,
+// hace falta ser admin del grupo.
+func (c *Cliente) EliminarMensaje(ctx context.Context, chat, autor types.JID, id string) error {
+	_, err := c.wm.SendMessage(ctx, chat, c.wm.BuildRevoke(chat, autor, types.MessageID(id)))
+	return err
+}
+
 // SolicitudesIngreso lista las personas que pidieron entrar al grupo (aprobación de miembros).
 func (c *Cliente) SolicitudesIngreso(ctx context.Context, grupo types.JID) ([]types.GroupParticipantRequest, error) {
 	return c.wm.GetGroupRequestParticipants(ctx, grupo)

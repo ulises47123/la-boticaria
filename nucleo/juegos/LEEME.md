@@ -53,6 +53,7 @@ Campos agregados al diseño original, porque sin ellos el motor no puede decidir
 - `Accion` y `Objetivo`: si `Accion` no está vacía, el bot ejecuta la acción real:
   - `"expulsar"`: `Texto` es el aviso de **éxito**. El bot lo manda solo si `groupParticipantsUpdate(..., 'remove')` devolvió 200. Si falla, el bot manda `TextoExpulsionFallida`.
   - `"admitir"`: `Objetivo` es el número escrito, o `""` para aprobar todas las solicitudes pendientes. `Texto` va vacío: el bot arma el resultado con `TextoAdmision`, `TextoAgregado` o `TextoSinPendientes`. Si se escribió un nombre (sin número), el bot lo busca en su registro de nombres (como el escritorio); el motor no lo resuelve.
+  - `"cerrar"`, `"abrir"`, `"promover"`, `"degradar"` (con `Objetivo`), `"todos"` y `"eliminar"`: módulo de administración (`administracion.go`; las ejecuta `bot/administracion_grupo.go`). `Texto` es el aviso de éxito; `todos` y `eliminar` no llevan.
 
 Los comandos de grupo **no hacen nada por sí mismos**. Validan `EsAdmin` o `EsDueno`, que el bot sea admin
 y que el objetivo esté en el grupo y no sea el bot ni un admin.
@@ -68,7 +69,8 @@ y que el objetivo esté en el grupo y no sea el bot ni un admin.
 Los comandos de economía (`economia` y `juegos`) vienen apagados por defecto, como en el escritorio (`JUEGOS = false`).
 
 Las "avanzadas" son las que mueven monedas de otra persona (`robar`) o sacan gente del grupo (`kill`).
-`admitir` queda en `grupo` y encendido, como en el escritorio.
+`admitir` queda en `grupo` y encendido, como en el escritorio. Los de administración (`cerrar`, `abrir`, `promover`,
+`degradar`, `todos`, `eliminar`) también: solo los usan admins del grupo, el dueño y los administradores del bot.
 
 ## Persistencia
 

@@ -43,7 +43,7 @@ func (b *Bot) ejecutarJuego(e *events.Message, contenido *waE2E.Message, sin str
 	}
 	inicio := time.Now()
 	rx := b.iniciarReaccion(e)
-	res, detalle := b.correrJuego(e, contenido, info, palabra, strings.Fields(resto), rx)
+	res, detalle := b.correrJuego(e, contenido, info, palabra, resto, rx)
 	rx.terminar(res == "ok")
 	dur := time.Since(inicio)
 	b.registro.Agregar(Entrada{Hora: inicio, Comando: info.ID, Resultado: res, DuracionMs: dur.Milliseconds(), Detalle: detalle})
@@ -52,7 +52,8 @@ func (b *Bot) ejecutarJuego(e *events.Message, contenido *waE2E.Message, sin str
 }
 
 // correrJuego arma el contexto del mensaje, ejecuta el comando y manda lo que devuelve.
-func (b *Bot) correrJuego(e *events.Message, contenido *waE2E.Message, info juegos.Info, palabra string, args []string, rx *reaccion) (string, string) {
+func (b *Bot) correrJuego(e *events.Message, contenido *waE2E.Message, info juegos.Info, palabra, resto string, rx *reaccion) (string, string) {
+	args := strings.Fields(resto)
 	chat := e.Info.Chat
 	remitente := remitenteDe(e).ToNonAD()
 	menciones, objetivo := objetivoDe(contenido)
@@ -69,6 +70,12 @@ func (b *Bot) correrJuego(e *events.Message, contenido *waE2E.Message, info jueg
 	if e.Info.IsGroup {
 		if err := b.completarGrupo(&c, chat, remitente); err != nil {
 			log.Printf("[bot] no pude leer el grupo para /%s: %v", info.ID, err)
+		}
+		// Si mencionaron al bot por su LID, el motor tiene que reconocerlo igual (no se saca ni se quita el admin).
+		if info.SoloAdmins && c.Bot != "" {
+			if j, err := types.ParseJID(objetivo); err == nil && objetivo != "" && b.esIdentidad(j) {
+				c.Objetivo = c.Bot
+			}
 		}
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), plazoComandoExt)
@@ -91,6 +98,8 @@ func (b *Bot) correrJuego(e *events.Message, contenido *waE2E.Message, info jueg
 			return "ok", ""
 		}
 		return b.admitirJuego(ctx, e, r)
+	case "cerrar", "abrir", "promover", "degradar", "todos", "eliminar":
+		return b.administrarGrupo(ctx, e, contenido, r, resto, c.BotEsAdmin)
 	}
 	if _, _, esInteraccion := juegos.GifDeInteraccion(info.ID); esInteraccion && r.Texto != "" {
 		if mp4, ok := b.gifInteraccion(ctx, palabra, info.ID); ok {
