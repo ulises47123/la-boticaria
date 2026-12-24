@@ -28,6 +28,7 @@ type fijoAyuda struct {
 var fijosAyuda = []fijoAyuda{
 	{id: "sticker", nombre: "s", alias: []string{"sticker"}, descripcion: "Hace un sticker con una foto, un video o un texto. -b texto: en una hoja de carpeta. -s: parte una imagen rectangular en dos."},
 	{id: "sticker_sonido", nombre: "sa", alias: []string{"con-sonido"}, descripcion: "Hace un sticker animado con el sonido de un video. Con -c sale en círculo; con -l, solo lo de adentro del rectángulo dibujado."},
+	{id: "audio", nombre: "a", descripcion: "Saca el audio en MP3."},
 	{id: "imagen", nombre: "imagen", alias: []string{"toimg"}, descripcion: "Pasa un sticker a imagen PNG (respondiendo a un sticker)."},
 	{id: "circular", nombre: "circular", alias: []string{"ptv"}, descripcion: "Convierte un video en circular: uno tuyo, uno citado o de un enlace."},
 	{id: "buscar", nombre: "buscar", alias: []string{"play"}, descripcion: "Busca una canción y la manda como audio."},

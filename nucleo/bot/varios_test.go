@@ -69,6 +69,7 @@ func nuevoBotVarios(bj Descargas) (*Bot, *grabador) {
 	g := &grabador{ident: []types.JID{yo}}
 	b := nuevoBotDescargas(g, nil, bj, grupo.String())
 	b.envio = &dobleVarios{&dobleExt{grabador: g}}
+	b.salida = &salidaCanal{Enviador: b.envio, b: b, lotes: map[string]*lote{}} // los resultados salen por el mismo doble
 	return b, g
 }
 
@@ -238,6 +239,15 @@ func TestInsPublicacionMixta(t *testing.T) {
 		}
 		if videos != c.videos || foto < 0 || aviso < foto {
 			t.Errorf("%s: %d videos, foto %d, aviso %d en %q", c.pedido, videos, foto, aviso, todo)
+		}
+	}
+}
+
+// Con canal, lo que se publica no lleva el número de quien pidió; al chat llega con la mención.
+func TestInsVariosEnCanalSinNumero(t *testing.T) {
+	for pie, want := range map[string]string{"@549119\n*Título*": "*Título*", "*Título*": "*Título*", "": ""} {
+		if got := pieSinMencion(pie); got != want {
+			t.Fatalf("pieSinMencion(%q) = %q, quería %q", pie, got, want)
 		}
 	}
 }

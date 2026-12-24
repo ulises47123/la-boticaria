@@ -24,6 +24,7 @@ type Cita struct {
 	ID           string         // id del mensaje original (StanzaID)
 	Participante string         // JID de quien lo escribió (Participant); vacío si no se sabe
 	Mensaje      *waE2E.Message // contenido original (QuotedMessage)
+	Reenvio      *Reenvio       // si viene de un canal, se muestra como reenviado
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -35,6 +36,12 @@ func contextoDe(cita *Cita) *waE2E.ContextInfo {
 	ci := &waE2E.ContextInfo{StanzaID: ptr(cita.ID), QuotedMessage: cita.Mensaje}
 	if cita.Participante != "" {
 		ci.Participant = ptr(cita.Participante)
+	}
+	if r := cita.Reenvio; r != nil {
+		ci.IsForwarded, ci.ForwardingScore = ptr(true), ptr(uint32(1))
+		ci.ForwardedNewsletterMessageInfo = &waE2E.ContextInfo_ForwardedNewsletterMessageInfo{
+			NewsletterJID: ptr(r.Canal.String()), NewsletterName: ptr(r.Nombre), ServerMessageID: ptr(int32(r.ServidorID)),
+		}
 	}
 	return ci
 }
@@ -259,6 +266,8 @@ func (c *Cliente) Descargar(ctx context.Context, m *waE2E.Message) ([]byte, erro
 		return c.wm().Download(ctx, m.GetImageMessage())
 	case m.GetVideoMessage() != nil:
 		return c.wm().Download(ctx, m.GetVideoMessage())
+	case m.GetAudioMessage() != nil:
+		return c.wm().Download(ctx, m.GetAudioMessage())
 	case m.GetDocumentMessage() != nil:
 		return c.wm().Download(ctx, m.GetDocumentMessage())
 	}

@@ -225,7 +225,7 @@ func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *pr
 		}
 		p.actualizar(textoEnviando)
 		return b.enviar(ctx, func(ctx context.Context) error {
-			return b.envio.EnviarSticker(ctx, chat, webp, false, cita)
+			return b.salida.EnviarSticker(ctx, chat, webp, false, cita)
 		})
 	}
 
@@ -287,6 +287,6 @@ func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *pr
 	}
 	p.actualizar(textoEnviando)
 	return b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarSticker(ctx, chat, webp, true, cita)
+		return b.salida.EnviarSticker(ctx, chat, webp, true, cita)
 	})
 }

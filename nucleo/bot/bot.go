@@ -133,6 +133,9 @@ type Opciones struct {
 // Bot procesa los mensajes entrantes.
 type Bot struct {
 	envio         Enviador
+	salida        Enviador // resultados de los pedidos: pasa por el canal del grupo (canal.go)
+	dormir        func(time.Duration)
+	dado          func(lados int) int
 	conv          Conversor
 	bajador       Descargas     // nil si no hay yt-dlp/ffmpeg
 	ia            Asistente     // nil si no hay motor de IA
@@ -215,6 +218,8 @@ func Nuevo(o Opciones) *Bot {
 		ayuda:          o.Ayuda,
 		version:        o.Version,
 	}
+	b.salida = &salidaCanal{Enviador: o.Enviador, b: b, lotes: map[string]*lote{}}
+	b.dormir, b.dado = time.Sleep, tirarDado
 	b.fijarPaquete()
 	return b
 }
@@ -500,6 +505,11 @@ func (b *Bot) ejecutar(e *events.Message) {
 		if !b.puedeAdministrar(e) {
 			return
 		}
+	} else if cmd == "canal" {
+		// .canal: solo dueño y administradores; para el resto, silencio.
+		if b.Pausado() || !b.puedeAdministrar(e) {
+			return
+		}
 	} else if cmd == "nota" {
 		// /nota: silencio total salvo para el dueño con "Mis notas" encendido.
 		if b.Pausado() || !b.puedeNota(e) {
@@ -532,6 +542,10 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 		return b.comandoSticker(e, contenido, resto, false, rx), ""
 	case "sa":
 		return b.comandoSticker(e, contenido, resto, true, rx), ""
+	case "a":
+		return b.comandoAudio(e, contenido), ""
+	case "canal":
+		return b.comandoCanal(e, resto), ""
 	case "imagen":
 		return b.comandoImagen(e, contenido), ""
 	case "circular":
@@ -648,7 +662,7 @@ func (b *Bot) comandoSticker(e *events.Message, contenido *waE2E.Message, resto 
 		return b.enviarConSonido(ctx, e, conv, webp, ogg)
 	}
 	if err := b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarSticker(ctx, e.Info.Chat, webp, animado, citaDe(e))
+		return b.salida.EnviarSticker(ctx, e.Info.Chat, webp, animado, citaDe(e))
 	}); err != nil {
 		return b.fallo(e, textoSinStickerFalla, err)
 	}
@@ -679,19 +693,19 @@ func (b *Bot) enviarStickerSonido(ctx context.Context, chat types.JID, cita *wa.
 		seg = int(math.Round(s))
 	}
 	err = b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarStickerConSonido(ctx, chat, webp, true, ogg, seg, cita)
+		return b.salida.EnviarStickerConSonido(ctx, chat, webp, true, ogg, seg, cita)
 	})
 	if err == nil {
 		return false, nil
 	}
 	log.Printf("[bot] sticker con sonido no admitido: %v", err)
 	if err := b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarSticker(ctx, chat, webp, true, cita)
+		return b.salida.EnviarSticker(ctx, chat, webp, true, cita)
 	}); err != nil {
 		return false, err
 	}
 	if err := b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarAudioPTT(ctx, chat, ogg, seg, cita)
+		return b.salida.EnviarAudioPTT(ctx, chat, ogg, seg, cita)
 	}); err != nil {
 		return false, err
 	}
@@ -712,7 +726,7 @@ func (b *Bot) stickerDeTexto(e *events.Message, letras string) string {
 		return b.fallo(e, textoSinStickerFalla, err)
 	}
 	if err := b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarSticker(ctx, e.Info.Chat, webp, false, citaDe(e))
+		return b.salida.EnviarSticker(ctx, e.Info.Chat, webp, false, citaDe(e))
 	}); err != nil {
 		return b.fallo(e, textoSinStickerFalla, err)
 	}
@@ -758,7 +772,7 @@ func (b *Bot) comandoImagen(e *events.Message, contenido *waE2E.Message) string 
 		pie = textoPrimerCuadro
 	}
 	if err := b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarImagen(ctx, e.Info.Chat, png, "image/png", pie, citaDe(e))
+		return b.salida.EnviarImagen(ctx, e.Info.Chat, png, "image/png", pie, citaDe(e))
 	}); err != nil {
 		return b.fallo(e, textoImagenFalla, err)
 	}
@@ -803,7 +817,7 @@ func (b *Bot) comandoCircular(e *events.Message, contenido *waE2E.Message, resto
 	mp4, seg, ancho, alto, miniatura := res.mp4, res.seg, res.ancho, res.alto, res.miniatura
 	ctx := context.Background()
 	if err := b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarCircular(ctx, e.Info.Chat, mp4, seg, ancho, alto, miniatura, citaDe(e))
+		return b.salida.EnviarCircular(ctx, e.Info.Chat, mp4, seg, ancho, alto, miniatura, citaDe(e))
 	}); err != nil {
 		return b.fallo(e, textoCircularFalla, err)
 	}

@@ -37,7 +37,39 @@ type enviadorVideoMencion interface {
 	EnviarDocumentoMencion(ctx context.Context, chat types.JID, datos []byte, mimetype, nombreArchivo, pie string, menciones []string, cita *wa.Cita) error
 }
 
-var _ enviadorVideoMencion = (*wa.Cliente)(nil)
+var (
+	_ enviadorVideoMencion = (*wa.Cliente)(nil)
+	_ enviadorVideoMencion = (*salidaCanal)(nil)
+)
+
+// pieSinMencion saca la línea de @quienpidió: el canal lo ve cualquiera y no tiene que llevar el número.
+func pieSinMencion(pie string) string {
+	if strings.HasPrefix(pie, "@") {
+		_, resto, _ := strings.Cut(pie, "\n")
+		return resto
+	}
+	return pie
+}
+
+func (s *salidaCanal) EnviarVideoMencion(ctx context.Context, chat types.JID, mp4 []byte, segundos, ancho, alto int, miniatura []byte, pie string, menciones []string, cita *wa.Cita) error {
+	p := wa.Publicacion{Tipo: "video", Datos: mp4, Segundos: segundos, Ancho: ancho, Alto: alto, Miniatura: miniatura, Pie: pieSinMencion(pie)}
+	return s.pasar(ctx, chat, cita, []wa.Publicacion{p}, func(ctx context.Context, c *wa.Cita) error {
+		if m, ok := s.Enviador.(enviadorVideoMencion); ok {
+			return m.EnviarVideoMencion(ctx, chat, mp4, segundos, ancho, alto, miniatura, pie, menciones, c)
+		}
+		return s.Enviador.EnviarVideo(ctx, chat, mp4, segundos, ancho, alto, miniatura, pie, c)
+	})
+}
+
+func (s *salidaCanal) EnviarDocumentoMencion(ctx context.Context, chat types.JID, datos []byte, mimetype, nombreArchivo, pie string, menciones []string, cita *wa.Cita) error {
+	p := wa.Publicacion{Tipo: "documento", Datos: datos, Mimetype: mimetype, Nombre: nombreArchivo, Pie: pieSinMencion(pie)}
+	return s.pasar(ctx, chat, cita, []wa.Publicacion{p}, func(ctx context.Context, c *wa.Cita) error {
+		if m, ok := s.Enviador.(enviadorVideoMencion); ok {
+			return m.EnviarDocumentoMencion(ctx, chat, datos, mimetype, nombreArchivo, pie, menciones, c)
+		}
+		return s.Enviador.EnviarDocumento(ctx, chat, datos, mimetype, nombreArchivo, pie, c)
+	})
+}
 
 // enlacesDe devuelve los enlaces del texto en orden, sin repetidos y sin la puntuación que los sigue.
 func enlacesDe(texto string) []string {
@@ -189,16 +221,16 @@ func (b *Bot) unoDeVarios(ctx context.Context, e *events.Message, p *progreso, e
 // enviarVideoMencion manda el video (o el documento) con el pie dado y la mención real.
 func (b *Bot) enviarVideoMencion(ctx context.Context, e *events.Message, v *descargas.Video, pie string, menciones []string) error {
 	chat, cita := e.Info.Chat, citaDe(e)
-	m, ok := b.envio.(enviadorVideoMencion)
+	m, ok := b.salida.(enviadorVideoMencion)
 	if v.ComoDocumento {
 		if ok {
 			return m.EnviarDocumentoMencion(ctx, chat, v.MP4, "video/mp4", v.NombreArchivo, pie, menciones, cita)
 		}
-		return b.envio.EnviarDocumento(ctx, chat, v.MP4, "video/mp4", v.NombreArchivo, pie, cita)
+		return b.salida.EnviarDocumento(ctx, chat, v.MP4, "video/mp4", v.NombreArchivo, pie, cita)
 	}
 	miniatura := b.miniatura(ctx, v.MP4)
 	if ok {
 		return m.EnviarVideoMencion(ctx, chat, v.MP4, v.Segundos, v.Ancho, v.Alto, miniatura, pie, menciones, cita)
 	}
-	return b.envio.EnviarVideo(ctx, chat, v.MP4, v.Segundos, v.Ancho, v.Alto, miniatura, pie, cita)
+	return b.salida.EnviarVideo(ctx, chat, v.MP4, v.Segundos, v.Ancho, v.Alto, miniatura, pie, cita)
 }

@@ -15,8 +15,12 @@ import (
 var (
 	plReSticker      = `(?i)^%P%\s*(?:s|sti(?:c)?ker(?:s)?(?:[\s\-_]*[sm])?)(?:[\s*_.]|$)`
 	plReStickerAudio = `(?i)^%P%\s*(?:sa|stikers?audio|sticker-?audio|con-?sonido)(?:[\s*_.]|$)`
-	plReImagen       = `(?i)^%P%\s*(?:imagen|toimg|toimage)(?:\s+([\s\S]*))?$`
-	plReCircular     = `(?i)^%P%\s*(?:circular|c[ií]rculo|ptv)(?:\s+([\s\S]*))?$`
+	// .a: solo el sonido en MP3. Sin espacio tras el prefijo, para no tomar frases como ". a ver".
+	plReAudio = `(?i)^%P%(?:a|mp3)(?:\s+[\s\S]*)?$`
+	// Canal del grupo: .canal [enlace|off] (ver canal.go).
+	plReCanal    = `(?i)^%P%\s*canal(?:\s+([\s\S]*))?$`
+	plReImagen   = `(?i)^%P%\s*(?:imagen|toimg|toimage)(?:\s+([\s\S]*))?$`
+	plReCircular = `(?i)^%P%\s*(?:circular|c[ií]rculo|ptv)(?:\s+([\s\S]*))?$`
 	// Descargas: mismos alias que comandos.js (música, videos y enlaces).
 	plReBuscar      = `(?i)^%P%\s*(?:buscar|play|musica|música)(?:\s+([\s\S]*))?$`
 	plReYoutubeM    = `(?i)^%P%\s*(?:yt-m|youtube-m|ytm)(?:\s+([\s\S]*))?$`
@@ -44,6 +48,7 @@ type patrones struct {
 	sticker, stickerAudio, imagen, circular *regexp.Regexp
 	buscar, youtubeM, youtube, enlace       *regexp.Regexp
 	bot, botOn, botOff                      *regexp.Regexp
+	audio, canal                            *regexp.Regexp
 	ayuda                                   *regexp.Regexp
 	nota                                    *regexp.Regexp
 	recordar, recordatorios, borrar         *regexp.Regexp
@@ -83,6 +88,8 @@ func compilarPatrones(prefijos []string) *patrones {
 		bot:           c(plReBot),
 		botOn:         c(plReBotOn),
 		botOff:        c(plReBotOff),
+		audio:         c(plReAudio),
+		canal:         c(plReCanal),
 		ayuda:         c(plReAyuda),
 		nota:          c(plReNota),
 		recordar:      c(plReRecordar),
@@ -119,6 +126,12 @@ func (p *patrones) interpretar(texto string) (cmd, resto string, ok bool) {
 	}
 	if m := p.sticker.FindString(texto); m != "" {
 		return "s", recortar(texto[len(m):]), true
+	}
+	if p.audio.MatchString(texto) {
+		return "a", "", true
+	}
+	if r := p.canal.FindStringSubmatch(texto); r != nil {
+		return "canal", strings.TrimSpace(r[1]), true
 	}
 	if r := p.imagen.FindStringSubmatch(texto); r != nil {
 		return "imagen", r[1], true
@@ -176,6 +189,7 @@ type Comando struct {
 var ListaComandos = []Comando{
 	{ID: "sticker", Nombre: "Sticker", Descripcion: "Hace un sticker con una foto, un video o un texto. -b escribe en una hoja; -s parte una imagen en dos.", Ejemplo: "/s  (respondiendo a una foto o video)", Categoria: "basicos", PorDefecto: true},
 	{ID: "sticker_sonido", Nombre: "Sticker con sonido", Descripcion: "Hace un sticker animado con el sonido del video.", Ejemplo: "/sa  (respondiendo a un video; -c en círculo, -l por el rectángulo dibujado)", Categoria: "basicos", PorDefecto: true},
+	{ID: "audio", Nombre: "Solo el sonido", Descripcion: "Saca el sonido de un video y lo manda en MP3.", Ejemplo: ".a  (respondiendo a un video)", Categoria: "basicos", PorDefecto: true},
 	{ID: "imagen", Nombre: "Sticker a imagen", Descripcion: "Pasa un sticker a imagen PNG.", Ejemplo: "/imagen  (respondiendo a un sticker)", Categoria: "basicos", PorDefecto: true},
 	{ID: "circular", Nombre: "Video circular", Descripcion: "Convierte un video en circular, con un video o un enlace.", Ejemplo: "/circular https://...", Categoria: "basicos", PorDefecto: true},
 	{ID: "buscar", Nombre: "Buscar música", Descripcion: "Busca una canción y la manda como audio.", Ejemplo: "/buscar nombre de la canción", Categoria: "basicos", PorDefecto: true},
@@ -199,6 +213,8 @@ func idComando(cmd string) string {
 		return "sticker_sonido"
 	case "enlace":
 		return "ins"
+	case "a":
+		return "audio"
 	}
 	return cmd
 }
