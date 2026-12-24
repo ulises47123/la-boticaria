@@ -181,7 +181,7 @@ func (b *Bot) enviarFoto(ctx context.Context, chat types.JID, cita *wa.Cita, f d
 	if forzarSticker || f.ComoSticker {
 		if webp, ok := b.fotoAWebp(f); ok {
 			if err := b.enviar(ctx, func(ctx context.Context) error {
-				return b.envio.EnviarSticker(ctx, chat, webp, f.Animada, cita)
+				return b.salida.EnviarSticker(ctx, chat, webp, f.Animada, cita)
 			}); err != nil {
 				return err
 			}
@@ -194,7 +194,7 @@ func (b *Bot) enviarFoto(ctx context.Context, chat types.JID, cita *wa.Cita, f d
 		}
 	}
 	return b.enviar(ctx, func(ctx context.Context) error {
-		return b.envio.EnviarImagen(ctx, chat, f.Datos, f.Mimetype, pie, cita)
+		return b.salida.EnviarImagen(ctx, chat, f.Datos, f.Mimetype, pie, cita)
 	})
 }
 
@@ -280,7 +280,7 @@ func (b *Bot) enviarCancion(ctx context.Context, e *events.Message, p *progreso,
 	p.actualizar(textoEnviando)
 	chat, cita := e.Info.Chat, citaDe(e)
 	if len(c.Caratula) > 0 {
-		if err := b.envio.EnviarImagen(ctx, chat, c.Caratula, "image/jpeg", "", cita); err != nil {
+		if err := b.salida.EnviarImagen(ctx, chat, c.Caratula, "image/jpeg", "", cita); err != nil {
 			return err
 		}
 	}
@@ -294,9 +294,9 @@ func (b *Bot) enviarCancion(ctx context.Context, e *events.Message, p *progreso,
 		return err
 	}
 	if c.ComoDocumento {
-		return b.envio.EnviarDocumento(ctx, chat, c.MP3, "audio/mpeg", c.NombreArchivo, "", cita)
+		return b.salida.EnviarDocumento(ctx, chat, c.MP3, "audio/mpeg", c.NombreArchivo, "", cita)
 	}
-	return b.envio.EnviarAudio(ctx, chat, c.MP3, "audio/mpeg", c.Segundos, cita)
+	return b.salida.EnviarAudio(ctx, chat, c.MP3, "audio/mpeg", c.Segundos, cita)
 }
 
 // enviarVideo manda el video con pie (título y duración) y su miniatura. Como documento si hace falta.
@@ -305,10 +305,10 @@ func (b *Bot) enviarVideo(ctx context.Context, e *events.Message, p *progreso, v
 	chat, cita := e.Info.Chat, citaDe(e)
 	pie := "*" + v.Titulo + "*\n_Duración " + duracionTexto(v.Segundos) + "_"
 	if v.ComoDocumento {
-		return b.envio.EnviarDocumento(ctx, chat, v.MP4, "video/mp4", v.NombreArchivo, pie, cita)
+		return b.salida.EnviarDocumento(ctx, chat, v.MP4, "video/mp4", v.NombreArchivo, pie, cita)
 	}
 	miniatura := b.miniatura(ctx, v.MP4)
-	return b.envio.EnviarVideo(ctx, chat, v.MP4, v.Segundos, v.Ancho, v.Alto, miniatura, pie, cita)
+	return b.salida.EnviarVideo(ctx, chat, v.MP4, v.Segundos, v.Ancho, v.Alto, miniatura, pie, cita)
 }
 
 // miniatura saca el JPEG de vista previa del video. Sin conversor o si falla, devuelve nil.
@@ -368,6 +368,6 @@ func (b *Bot) comandoCircularEnlace(e *events.Message, enlace string, rx *reacci
 		mp4, seg, ancho, alto := res.mp4, res.seg, res.ancho, res.alto
 		miniatura := b.miniatura(ctx, mp4)
 		p.actualizar(textoEnviando)
-		return b.envio.EnviarCircular(ctx, e.Info.Chat, mp4, seg, ancho, alto, miniatura, citaDe(e))
+		return b.salida.EnviarCircular(ctx, e.Info.Chat, mp4, seg, ancho, alto, miniatura, citaDe(e))
 	})
 }
