@@ -28,7 +28,7 @@ type fijoAyuda struct {
 var fijosAyuda = []fijoAyuda{
 	{id: "sticker", nombre: "s", alias: []string{"sticker"}, descripcion: "Hace un sticker con una foto, un video o un texto. -b texto: en una hoja de carpeta. -s: parte una imagen rectangular en dos."},
 	{id: "sticker_sonido", nombre: "sa", alias: []string{"con-sonido"}, descripcion: "Hace un sticker animado con el sonido de un video."},
-	{id: "audio", nombre: "a", alias: []string{"mp3"}, descripcion: "Saca el sonido de un video y lo manda en MP3."},
+	{id: "audio", nombre: "a", descripcion: "Saca el audio en MP3."},
 	{id: "imagen", nombre: "imagen", alias: []string{"toimg"}, descripcion: "Pasa un sticker a imagen PNG (respondiendo a un sticker)."},
 	{id: "circular", nombre: "circular", alias: []string{"ptv"}, descripcion: "Convierte un video en circular: uno tuyo, uno citado o de un enlace."},
 	{id: "buscar", nombre: "buscar", alias: []string{"play"}, descripcion: "Busca una canción y la manda como audio."},
@@ -62,10 +62,6 @@ func (b *Bot) ComandosAyuda(admin, enGrupo bool) []ayuda.Comando {
 		out = append(out,
 			ayuda.Comando{Nombre: "bot on", Alias: []string{"boton"}, Descripcion: "Enciende el bot: vuelve a responder.", Categoria: "basicos"},
 			ayuda.Comando{Nombre: "bot off", Alias: []string{"botoff"}, Descripcion: "Apaga el bot: no responde a nadie hasta que lo prendas.", Categoria: "basicos"})
-	}
-	if admin && enGrupo {
-		out = append(out, ayuda.Comando{Nombre: "canal", Uso: "<enlace> | off", Categoria: "basicos",
-			Descripcion: "Publica los pedidos del grupo en un canal y los reenvía con demora."})
 	}
 	if admin && b.notasActivas() {
 		out = append(out, ayuda.Comando{Nombre: "nota", Descripcion: "Guarda una nota en Mis notas (solo vos). Con «publica», la puede consultar cualquiera.", Uso: "[publica] <texto>", Categoria: "avanzadas"})

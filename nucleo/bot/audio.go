@@ -63,16 +63,19 @@ func (b *Bot) comandoAudio(e *events.Message, contenido *waE2E.Message) string {
 	if err != nil {
 		return b.fallo(e, textoMp3Falla, err)
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), tiempoConversion)
-	defer cancelar()
-	liberar := b.cola("video")
-	mp3, seg, err := ext.Mp3(ctx, datos)
-	liberar()
+	type sonido struct {
+		mp3 []byte
+		seg int
+	}
+	r, err := convertir(b, "video", func(ctx context.Context) (sonido, error) {
+		mp3, seg, err := ext.Mp3(ctx, datos)
+		return sonido{mp3, seg}, err
+	})
 	if err != nil {
 		return b.fallo(e, textoMp3Falla, err)
 	}
-	if err := b.enviar(ctx, func(ctx context.Context) error {
-		return b.salida.EnviarAudio(ctx, e.Info.Chat, mp3, "audio/mpeg", seg, citaDe(e))
+	if err := b.enviar(context.Background(), func(ctx context.Context) error {
+		return b.salida.EnviarAudio(ctx, e.Info.Chat, r.mp3, "audio/mpeg", r.seg, citaDe(e))
 	}); err != nil {
 		return b.fallo(e, textoMp3Falla, err)
 	}

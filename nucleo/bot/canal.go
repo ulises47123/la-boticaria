@@ -233,6 +233,22 @@ func (s *salidaCanal) programar(chat types.JID, cita *wa.Cita, envio func(contex
 	}()
 }
 
+// responderTras responde con texto. Si el pedido tiene archivos esperando su reenvío, el texto va
+// después de ellos.
+func (b *Bot) responderTras(e *events.Message, texto string) {
+	if s, ok := b.salida.(*salidaCanal); ok {
+		clave := e.Info.Chat.String() + "|" + e.Info.ID
+		s.mu.Lock()
+		if l := s.lotes[clave]; l != nil {
+			l.envios = append(l.envios, func(context.Context) error { b.responder(e, texto); return nil })
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Unlock()
+	}
+	b.responder(e, texto)
+}
+
 // avisarEspera le dice al que pidió cuánto falta.
 func (b *Bot) avisarEspera(chat types.JID, cita *wa.Cita, espera time.Duration) {
 	seg := int(espera / time.Second)

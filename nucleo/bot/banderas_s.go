@@ -84,7 +84,8 @@ func (b *Bot) stickerPartido(e *events.Message, contenido *waE2E.Message) string
 	if err := b.enviarPartes(e, partes); err != nil {
 		return b.fallo(e, textoPartirFalla, err)
 	}
-	b.responder(e, "ID: "+strings.SplitN(usuarioDe(e), "@", 2)[0])
+	// Con canal, el ID tiene que llegar después de las dos partes.
+	b.responderTras(e, "ID: "+strings.SplitN(usuarioDe(e), "@", 2)[0])
 	return "ok"
 }
 
@@ -92,7 +93,7 @@ func (b *Bot) stickerPartido(e *events.Message, contenido *waE2E.Message) string
 func (b *Bot) enviarPartes(e *events.Message, partes [][]byte) error {
 	for _, webp := range partes {
 		if err := b.enviar(context.Background(), func(ctx context.Context) error {
-			return b.envio.EnviarSticker(ctx, e.Info.Chat, webp, false, citaDe(e))
+			return b.salida.EnviarSticker(ctx, e.Info.Chat, webp, false, citaDe(e))
 		}); err != nil {
 			return err
 		}

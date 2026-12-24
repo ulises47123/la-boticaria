@@ -231,3 +231,27 @@ func TestComandoAudio(t *testing.T) {
 		}
 	}
 }
+
+func TestCanalTextoDespuesDeLosArchivos(t *testing.T) {
+	c := &conCanales{grabador: &grabador{}, puede: true}
+	b, _ := botConCanal(t, c, 1)
+	_ = b.fijarCanal(grupo, &CanalGrupo{JID: canalJID.String()})
+	seguir := make(chan struct{})
+	b.dormir = func(d time.Duration) {
+		if d == 40*time.Second {
+			<-seguir
+		}
+	}
+	e := evento(grupo, "p9", texto(".s -s"), false)
+	if err := b.enviarPartes(e, [][]byte{[]byte("uno"), []byte("dos")}); err != nil {
+		t.Fatal(err)
+	}
+	b.responderTras(e, "ID: 1")
+	close(seguir)
+	b.Esperar()
+	todo := strings.Join(c.lista(), "\n")
+	uno, dos, id := strings.Index(todo, "sticker:uno"), strings.Index(todo, "sticker:dos"), strings.Index(todo, "texto:ID: 1")
+	if uno < 0 || dos < uno || id < dos {
+		t.Fatalf("orden:\n%s", todo)
+	}
+}
