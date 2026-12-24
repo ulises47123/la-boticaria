@@ -3,7 +3,9 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -137,5 +139,60 @@ func TestJoinIncompletoYFallaConservanLosArchivos(t *testing.T) {
 	pedir(b, "4", texto(".zz"))
 	if ev := strings.Join(g.lista(), "\n"); !strings.Contains(ev, textoJoinFalla) || guardadas(b) != 2 {
 		t.Fatal(ev)
+	}
+}
+
+func TestJoinConMuchosSeRecortaLaVida(t *testing.T) {
+	b := botUnir(t, &grabador{}, nil)
+	crear := func(desde, hasta int) {
+		for i := desde; i < hasta; i++ {
+			c := filepath.Join(b.joins.raiz, fmt.Sprintf("join-%d", i))
+			if err := b.guardarPieza(c, piezaImagen, []byte("x")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mirar := func(despues time.Duration, vida time.Duration, quedan int) {
+		t.Helper()
+		if v, q := b.joins.limpiar(ahora.Add(despues)); v != vida || q != quedan {
+			t.Fatalf("a los %v: vida %v (quería %v), quedan %d (quería %d)", despues, v, vida, q, quedan)
+		}
+	}
+	crear(0, muchosJoins)
+	mirar(0, vidaJoin, muchosJoins)
+	crear(muchosJoins, muchosJoins+1)
+	mirar(time.Minute, vidaJoin/2, muchosJoins+1)
+	mirar(time.Minute+esperaSegundoRecorte-time.Second, vidaJoin/2, muchosJoins+1)
+	mirar(time.Minute+esperaSegundoRecorte, vidaJoin/4, muchosJoins+1)
+	mirar(8*time.Minute, vidaJoin/4, 0) // 7 min 30 s cumplidos: se van con sus archivos
+	mirar(8*time.Minute, vidaJoin, 0)
+}
+
+func TestJoinAvisaCuandoHayMuchos(t *testing.T) {
+	g := &grabador{}
+	b := botUnir(t, g, nil)
+	for i := 0; i < muchosJoins; i++ {
+		if err := b.guardarPieza(filepath.Join(b.joins.raiz, fmt.Sprintf("join-%d", i)), piezaImagen, []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pedir(b, "1", imagen(".z"))
+	if ev := strings.Join(g.lista(), "\n"); !strings.Contains(ev, "tenés 15 min") {
+		t.Fatal(ev)
+	}
+}
+
+func TestJoinOcupadoNoFrenaALosDemas(t *testing.T) {
+	g := &grabador{}
+	b := botUnir(t, g, nil)
+	otra := filepath.Join(b.joins.raiz, "join-ocupado")
+	if err := b.guardarPieza(otra, piezaImagen, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	liberar := b.joins.tomar(otra) // como un .zz largo en curso
+	defer liberar()
+	pedir(b, "1", imagen(".z"))
+	if _, q := b.joins.limpiar(ahora.Add(time.Hour)); q != 1 || len(piezasDe(otra)) != 1 {
+		t.Fatal("se borró el que estaba en uso", q)
 	}
 }

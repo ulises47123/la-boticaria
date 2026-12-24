@@ -222,7 +222,7 @@ func Nuevo(o Opciones) *Bot {
 	if b.joins.raiz == "" {
 		b.joins.raiz = filepath.Join(os.TempDir(), "laboticaria-join")
 	}
-	b.joins.limpiar(reloj())
+	b.revisarJoins()
 	b.salida = &salidaCanal{Enviador: o.Enviador, b: b, lotes: map[string]*lote{}}
 	b.dormir, b.dado = time.Sleep, tirarDado
 	b.fijarPaquete()

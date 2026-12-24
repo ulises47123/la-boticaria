@@ -8,7 +8,12 @@ package bot
 //	imagen + video        -> el video, con la imagen de miniatura
 //
 // El join guarda dos archivos como mucho: uno del mismo tipo reemplaza al anterior y un tercero que no
-// combina se rechaza. Se borra al confirmar con .zz, con ".z borrar" o a los vidaJoin sin tocarlo.
+// combina se rechaza.
+//
+// El join es el padre de sus archivos: solo se borran con él (o cuando él mismo reemplaza uno), al
+// confirmar con .zz, con ".z borrar" o al vencer. Vence a los vidaJoin del último .z. Con más de
+// muchosJoins abiertos la vida baja a la mitad, y si a los esperaSegundoRecorte siguen siendo
+// demasiados, a la mitad otra vez. Cuando vuelven a ser pocos, vuelve a vidaJoin.
 
 import (
 	"context"
@@ -16,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +33,12 @@ import (
 const (
 	// vidaJoin es cuánto dura el join sin confirmar, contado desde el último .z.
 	vidaJoin = 30 * time.Minute
+	// muchosJoins: con más joins abiertos que estos (entre todos los chats) se recorta la vida.
+	muchosJoins = 10
+	// esperaSegundoRecorte es cuánto tienen que seguir siendo muchos para recortar otra vez.
+	esperaSegundoRecorte = 4 * time.Minute
+	// revisionJoin es cada cuánto se revisan los vencidos mientras haya alguno abierto.
+	revisionJoin = time.Minute
 	// maxArchivoJoin es el tamaño máximo de cada archivo que se guarda.
 	maxArchivoJoin = 64 << 20
 	// segundosNotaSticker es el largo máximo de una nota de voz para salir como sticker (el tope
@@ -68,6 +80,10 @@ var reNoCarpeta = regexp.MustCompile(`[^0-9A-Za-z._-]`)
 type joins struct {
 	raiz   string
 	candad sync.Map // carpeta -> *sync.Mutex: los .z y .zz de una persona van de a uno
+
+	mu         sync.Mutex // protege lo de abajo
+	llenoDesde time.Time  // desde cuándo hay más de muchosJoins; cero = no los hay
+	revision   bool       // ya hay una revisión programada
 }
 
 func (j *joins) carpeta(e *events.Message) string {
@@ -81,25 +97,67 @@ func (j *joins) tomar(carpeta string) func() {
 	return m.(*sync.Mutex).Unlock
 }
 
-// limpiar borra los join vencidos, de cualquier persona.
-func (j *joins) limpiar(ahora time.Time) {
+func (j *joins) probar(carpeta string) (func(), bool) {
+	m, _ := j.candad.LoadOrStore(carpeta, &sync.Mutex{})
+	if !m.(*sync.Mutex).TryLock() {
+		return nil, false
+	}
+	return m.(*sync.Mutex).Unlock, true
+}
+
+// abiertos devuelve las carpetas de join que hay en disco.
+func (j *joins) abiertos() []string {
 	entradas, err := os.ReadDir(j.raiz)
 	if err != nil {
-		return
+		return nil
 	}
+	var out []string
 	for _, d := range entradas {
-		if !d.IsDir() || !strings.HasPrefix(d.Name(), "join-") {
+		if d.IsDir() && strings.HasPrefix(d.Name(), "join-") {
+			out = append(out, filepath.Join(j.raiz, d.Name()))
+		}
+	}
+	return out
+}
+
+// vida dice cuánto dura hoy un join, habiendo n abiertos.
+func (j *joins) vida(n int, ahora time.Time) time.Duration {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	switch {
+	case n <= muchosJoins:
+		j.llenoDesde = time.Time{}
+		return vidaJoin
+	case j.llenoDesde.IsZero():
+		j.llenoDesde = ahora
+	case ahora.Sub(j.llenoDesde) >= esperaSegundoRecorte:
+		return vidaJoin / 4
+	}
+	return vidaJoin / 2
+}
+
+// limpiar borra los join vencidos, de cualquier persona, con todos sus archivos. Devuelve la vida
+// que se aplicó y cuántos quedan.
+func (j *joins) limpiar(ahora time.Time) (vida time.Duration, quedan int) {
+	carpetas := j.abiertos()
+	vida = j.vida(len(carpetas), ahora)
+	for _, ruta := range carpetas {
+		// Uno ocupado se está usando: no se borra ni se espera por él.
+		liberar, libre := j.probar(ruta)
+		if !libre {
+			quedan++
 			continue
 		}
-		ruta := filepath.Join(j.raiz, d.Name())
-		liberar := j.tomar(ruta)
-		if info, err := os.Stat(ruta); err == nil && ahora.Sub(info.ModTime()) >= vidaJoin {
-			if err := os.RemoveAll(ruta); err != nil {
+		if info, err := os.Stat(ruta); err == nil {
+			if ahora.Sub(info.ModTime()) < vida {
+				quedan++
+			} else if err := os.RemoveAll(ruta); err != nil {
 				log.Printf("[bot] join: no pude borrar uno vencido: %v", err)
 			}
 		}
 		liberar()
 	}
+	return vida, quedan
 }
 
 // piezasDe lista lo que hay guardado en la carpeta.
@@ -163,6 +221,8 @@ func faltaPara(piezas map[string]bool) string {
 func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto string) string {
 	carpeta := b.joins.carpeta(e)
 	b.joins.limpiar(b.reloj())
+	// corre después de soltar el candado: el join nuevo también cuenta para el recorte
+	defer b.revisarJoins()
 	liberar := b.joins.tomar(carpeta)
 	defer liberar()
 
@@ -212,7 +272,12 @@ func (b *Bot) comandoJoin(e *events.Message, contenido *waE2E.Message, resto str
 	if err := b.guardarPieza(carpeta, pieza, datos); err != nil {
 		return b.fallo(e, textoJoinGuardaFall, err)
 	}
-	b.responder(e, faltaPara(piezasDe(carpeta)))
+	respuesta := faltaPara(piezasDe(carpeta))
+	n := len(b.joins.abiertos())
+	if vida := b.joins.vida(n, b.reloj()); vida < vidaJoin {
+		respuesta += "\n_Hay muchos pedidos: tenés " + strconv.Itoa(int(vida/time.Minute)) + " min para confirmar._"
+	}
+	b.responder(e, respuesta)
 	return "ok"
 }
 
@@ -235,9 +300,27 @@ func (b *Bot) guardarPieza(carpeta, pieza string, datos []byte) error {
 	if err := os.Chtimes(carpeta, ahora, ahora); err != nil {
 		return err
 	}
-	// se borra solo aunque nadie vuelva a escribir
-	time.AfterFunc(vidaJoin+time.Second, func() { b.joins.limpiar(b.reloj()) })
 	return nil
+}
+
+// revisarJoins borra los vencidos y, mientras queden, vuelve a mirar cada revisionJoin, para que se
+// borren aunque nadie escriba.
+func (b *Bot) revisarJoins() {
+	if _, quedan := b.joins.limpiar(b.reloj()); quedan == 0 {
+		return
+	}
+	b.joins.mu.Lock()
+	defer b.joins.mu.Unlock()
+	if b.joins.revision {
+		return
+	}
+	b.joins.revision = true
+	time.AfterFunc(revisionJoin, func() {
+		b.joins.mu.Lock()
+		b.joins.revision = false
+		b.joins.mu.Unlock()
+		b.revisarJoins()
+	})
 }
 
 // comandoUnir implementa .zz: confirma el join, lo une y manda el resultado. Si algo falla, los
