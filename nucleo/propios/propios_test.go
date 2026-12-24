@@ -219,16 +219,26 @@ func TestConversionFallida(t *testing.T) {
 	}
 }
 
-func TestCupoDeCincuenta(t *testing.T) {
+func TestCupoDeImagenes(t *testing.T) {
 	a, _, _ := nuevo(t)
-	for i := 0; i < 50; i++ {
-		agregar(t, a, TipoImagen, fmt.Sprintf("i%d.png", i), pngPrueba(t, 1, 1))
+	ids := []string{}
+	for i := 0; i < 200; i++ {
+		ids = append(ids, agregar(t, a, TipoImagen, fmt.Sprintf("i%d.png", i), pngPrueba(t, 1, 1)).ID)
 	}
-	if _, err := a.Agregar(context.Background(), TipoImagen, "de mas.png", bytes.NewReader(pngPrueba(t, 1, 1))); err == nil {
-		t.Error("la imagen 51 debe rechazarse")
+	if _, err := a.Agregar(context.Background(), TipoImagen, "de mas.png", bytes.NewReader(pngPrueba(t, 1, 1))); err == nil || !strings.Contains(err.Error(), "200") {
+		t.Errorf("la imagen 201 debe rechazarse avisando el máximo: %v", err)
 	}
-	if n := len(a.Archivos(TipoImagen)); n != 50 {
-		t.Errorf("hay %d imágenes, quiero 50", n)
+	if n := len(a.Archivos(TipoImagen)); n != 200 {
+		t.Errorf("hay %d imágenes, quiero 200", n)
+	}
+	// Un solo comando puede llevar toda la biblioteca.
+	c := guardar(t, a, Comando{Nombre: "todas", Disparos: []string{"todas"}, Imagenes: ids, Activo: true})
+	if len(c.Imagenes) != 200 {
+		t.Errorf("el comando quedó con %d imágenes, quiero 200", len(c.Imagenes))
+	}
+	c.Imagenes = append(c.Imagenes, "0123456789abcdef0123456789abcdef")
+	if _, err := a.Guardar(c); err == nil || !strings.Contains(err.Error(), "hasta 200 imágenes") {
+		t.Errorf("201 imágenes en un comando deben rechazarse avisando el máximo: %v", err)
 	}
 }
 

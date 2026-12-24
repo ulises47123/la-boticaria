@@ -157,7 +157,7 @@ function pngDibujo(n, lado = 160, escala = 8) {
 const GIF_MINIMO = Buffer.from('474946383961010001000080000000ffffff21f90401000000002c00000000010001000002024401003b', 'hex');
 
 // ---------- archivos propios (memoria) ----------
-const LIMITES = { max_imagenes: 50, max_gifs: 50, max_comandos: 100, max_bytes_imagen: 5242880, max_bytes_gif: 8388608 };
+const LIMITES = { max_imagenes: 200, max_gifs: 50, max_comandos: 100, max_bytes_imagen: 5242880, max_bytes_gif: 8388608 };
 const archivos = { imagen: [], gif: [] };   // { id, nombre, tipo, formato, bytes, ancho, alto, subido, data }
 const comandosPropios = [];
 function nuevoId() { return crypto.randomBytes(16).toString('hex'); }

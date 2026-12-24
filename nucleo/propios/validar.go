@@ -17,7 +17,8 @@ const (
 	maxDisparos        = 20
 	maxTextos          = 20
 	maxTextoRunes      = 500
-	maxRefs            = 50
+	maxImagenesComando = 200
+	maxGifsComando     = 50
 	maxEsperaSegundos  = 3600
 )
 
@@ -87,11 +88,11 @@ func normalizarComando(c Comando) (Comando, error) {
 	if err != nil {
 		return Comando{}, err
 	}
-	imagenes, err := limpiarRefs(c.Imagenes, "imágenes")
+	imagenes, err := limpiarRefs(c.Imagenes, maxImagenesComando, "imágenes")
 	if err != nil {
 		return Comando{}, err
 	}
-	gifs, err := limpiarRefs(c.Gifs, "GIF")
+	gifs, err := limpiarRefs(c.Gifs, maxGifsComando, "GIF")
 	if err != nil {
 		return Comando{}, err
 	}
@@ -170,7 +171,7 @@ func limpiarTextos(in []string) ([]string, error) {
 	return out, nil
 }
 
-func limpiarRefs(in []string, nombre string) ([]string, error) {
+func limpiarRefs(in []string, max int, nombre string) ([]string, error) {
 	out := []string{}
 	for _, id := range in {
 		id = strings.TrimSpace(id)
@@ -179,8 +180,8 @@ func limpiarRefs(in []string, nombre string) ([]string, error) {
 		}
 		out = append(out, id)
 	}
-	if len(out) > maxRefs {
-		return nil, fmt.Errorf("Un comando puede usar hasta %d %s.", maxRefs, nombre)
+	if len(out) > max {
+		return nil, fmt.Errorf("Un comando puede usar hasta %d %s.", max, nombre)
 	}
 	return out, nil
 }

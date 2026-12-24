@@ -25,7 +25,7 @@ La primera vez, `Abrir` crea tres comandos de ejemplo desactivados: "Saludo" (ho
 ## API
 
 ```go
-type Limites struct{ MaxImagenes, MaxGifs, MaxComandos int; MaxBytesImagen, MaxBytesGif int64 } // 50, 50, 100, 5 MB, 8 MB
+type Limites struct{ MaxImagenes, MaxGifs, MaxComandos int; MaxBytesImagen, MaxBytesGif int64 } // 200, 50, 100, 5 MB, 8 MB
 type Archivo struct{ ID, Nombre, Tipo, Formato string; Bytes int64; Ancho, Alto int; Subido string }
 type Comando struct{ /* ver tipos.go; campos JSON: id, nombre, tipo, disparos, conPrefijo, alEntrar, alSalir,
     textos, imagenes, gifs, pideObjetivo, textoSinObjetivo, soloGrupos, esperaSegundos, activo */ }
