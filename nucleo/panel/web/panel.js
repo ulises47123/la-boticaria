@@ -1665,7 +1665,7 @@
     categorias_orden: [],
     categorias_ocultas: [],
     enlace: { activo: true, url: 'https://ulises47123.github.io/la-boticaria-web/', texto: 'Guía y descargas:' },
-    limite_caracteres: 1000,
+    limite_caracteres: 2000,
   };
   const AYUDA_MOSTRAR = [
     ['nombre', 'Nombre del bot', 'Sale el nombre del asistente.'],
@@ -1975,9 +1975,14 @@
         el('p', {}, 'Hay una línea de ' + r.linea_mas_larga + ' caracteres.'),
         el('p', { class: 'ayuda' }, 'En celulares chicos, las líneas de más de ' + AYUDA_LINEA_MAX + ' caracteres se cortan mal. Acortá el título, la información o los comandos.')));
     }
+    const banner = bannerVista(r.banner);
+    const texto = el('div', { class: 'burbuja-texto' }, textoWhatsapp(r.texto));
+    // como en el bot: con un texto de más de 1000 caracteres, el banner va en un mensaje aparte
+    const burbujas = banner && r.texto.length > 1000
+      ? [el('div', { class: 'burbuja' }, banner), el('div', { class: 'burbuja', style: 'margin-top: 6px' }, texto)]
+      : el('div', { class: 'burbuja' }, banner, texto);
     ponerHijos(caja, [
-      el('div', { class: 'burbuja-fondo' },
-        el('div', { class: 'burbuja' }, bannerVista(r.banner), el('div', { class: 'burbuja-texto' }, textoWhatsapp(r.texto)))),
+      el('div', { class: 'burbuja-fondo' }, burbujas),
       el('dl', { class: 'vp-datos' },
         el('dt', {}, 'Caracteres'), el('dd', {}, String(r.caracteres)),
         el('dt', {}, 'Líneas'), el('dd', {}, String(r.lineas)),
@@ -2128,7 +2133,7 @@
     n.biblio = el('div', {});
     nodos.push(titulo('Banner'));
     nodos.push(el('section', { class: 'tarjeta' },
-      el('p', { class: 'ayuda' }, 'Un archivo de la biblioteca que sale arriba del mensaje. El banner y el texto salen juntos en un solo mensaje.'),
+      el('p', { class: 'ayuda' }, 'Un archivo de la biblioteca que sale arriba del mensaje. El banner y el texto salen juntos; si el texto pasa de 1000 caracteres, va aparte en un segundo mensaje.'),
       segmentos([['ninguno', 'Sin banner'], ['imagen', 'Imagen'], ['gif', 'GIF animado']], c.banner.tipo, (v) => {
         c.banner.tipo = v;
         c.banner.archivo = '';

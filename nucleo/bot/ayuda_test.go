@@ -164,6 +164,7 @@ func TestAyudaConImagenEnUnSoloMensaje(t *testing.T) {
 	}
 	ac := ayuda.Predeterminada()
 	ac.Banner = ayuda.Banner{Tipo: "imagen", Archivo: img.ID}
+	ac.LimiteCaracteres = 900 // entra como pie
 	d := nuevoDobleExt()
 	b := botAyuda(t, d, Config{}, ac, p, nil, nil)
 	correr(b, mensajeDeExt(otro, otro, "a2", texto("/ayuda")))
@@ -189,6 +190,7 @@ func TestAyudaConGifEnUnSoloMensaje(t *testing.T) {
 	}
 	ac := ayuda.Predeterminada()
 	ac.Banner = ayuda.Banner{Tipo: "gif", Archivo: g.ID}
+	ac.LimiteCaracteres = 900 // entra como pie
 	d := nuevoDobleExt()
 	b := botAyuda(t, d, Config{}, ac, p, nil, nil)
 	correr(b, mensajeDeExt(otro, otro, "a3", texto("/ayuda")))
@@ -271,7 +273,7 @@ func TestAyudaCategoriaYNombreVisible(t *testing.T) {
 
 func TestAyudaAdminYBotOnOff(t *testing.T) {
 	d := nuevoDobleExt()
-	// con el límite de fábrica (1000) la lista de básicos del dueño ya no entra entera
+	// límite amplio: acá se prueba quién ve cada comando, no el recorte
 	ac := ayuda.Predeterminada()
 	ac.LimiteCaracteres = 4000
 	b := botAyuda(t, d, Config{}, ac, nil, nil, nil)

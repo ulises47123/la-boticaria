@@ -671,7 +671,7 @@ const AYUDA_DEFECTO = {
   categorias_orden: [],
   categorias_ocultas: [],
   enlace: { activo: true, url: 'https://ulises47123.github.io/la-boticaria-web/', texto: 'Guía y descargas:' },
-  limite_caracteres: 1000,
+  limite_caracteres: 2000,
 };
 const ayuda = JSON.parse(JSON.stringify(AYUDA_DEFECTO));
 // Lista de estilos: 6 (sin "script", que ya no existe)

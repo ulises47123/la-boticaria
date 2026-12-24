@@ -24,7 +24,7 @@ func TestPredeterminadaEsValida(t *testing.T) {
 	d := Predeterminada()
 	if !d.Activo || d.Titulo != "Ayuda de {bot}" || d.Estilos.Titulo != "sans_negrita" ||
 		d.Estilos.Categorias != "normal" || d.Estilos.Descripciones != "normal" ||
-		d.Alias != "uno" || d.Distribucion != "amplia" || d.LimiteCaracteres != 1000 ||
+		d.Alias != "uno" || d.Distribucion != "amplia" || d.LimiteCaracteres != 2000 ||
 		!d.Enlace.Activo || d.Enlace.Texto != "Guía y descargas:" ||
 		d.Mostrar.Nombre || !d.Mostrar.Version || !d.Mostrar.TiempoEncendido ||
 		d.Mostrar.Estado || d.Mostrar.EncendidoDesde || d.Mostrar.CantidadComandos {
@@ -88,7 +88,7 @@ func TestValorInvalidoEnArchivoDaDefectos(t *testing.T) {
 	if !errors.Is(err, ErrConfiguracion) {
 		t.Fatalf("limite_caracteres 10 debe dar ErrConfiguracion, dio %v", err)
 	}
-	if a.Config().LimiteCaracteres != 1000 {
+	if a.Config().LimiteCaracteres != 2000 {
 		t.Errorf("con valor inválido debe quedar el de fábrica, quedó %d", a.Config().LimiteCaracteres)
 	}
 }

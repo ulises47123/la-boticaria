@@ -87,7 +87,7 @@ func TestAyudaAPIGetPutYValidacion(t *testing.T) {
 		t.Fatalf("PUT válido = %d: %s", rec.Code, rec.Body.String())
 	}
 	cfg, _ := decodificar(t, peticion(t, h, http.MethodGet, "/ayuda", ""))["config"].(map[string]any)
-	if cfg["titulo"] != "Mi ayuda" || cfg["limite_caracteres"] != float64(1000) {
+	if cfg["titulo"] != "Mi ayuda" || cfg["limite_caracteres"] != float64(2000) {
 		t.Errorf("el PUT no se guardó con los valores por defecto para lo que falta: %v", cfg)
 	}
 }

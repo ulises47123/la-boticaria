@@ -16,6 +16,7 @@ Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las 
 ## Novedades 1.5.1
 
 - **`/sa -f`:** sticker animado con sonido y sin fondo. Si el video tiene un fondo de un solo color (verde, azul, blanco, negro, gris…), lo saca y recorta al ras del objeto. Se puede combinar: `-f -c` (en círculo) y `-l -f` (busca el fondo dentro del rectángulo dibujado).
+- **`.ayuda` más larga:** el límite de fábrica pasa de 1000 a 2000 caracteres (quien tenía el 1000 de antes pasa solo; si después elegís otro valor, se respeta). Con banner y un texto largo, el banner llega primero y el texto en un mensaje aparte.
 
 ## Novedades 1.5.0
 

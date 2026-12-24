@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -72,6 +73,24 @@ type Configuracion struct {
 	CategoriasOcultas    []string    `json:"categorias_ocultas"`
 	Enlace               Enlace      `json:"enlace"`
 	LimiteCaracteres     int         `json:"limite_caracteres"`
+	// Version del archivo: sirve para pasar una sola vez los valores de fábrica viejos a los nuevos.
+	Version int `json:"version_config"`
+}
+
+// versionConfig 2: el límite de fábrica pasó de 1000 a 2000.
+const versionConfig = 2
+
+// migrarLimite pasa a 2000 un 1000 guardado cuando ese era el valor de fábrica. Desde la versión 2,
+// un 1000 lo eligió el usuario y se respeta. Devuelve si el archivo era de una versión anterior.
+func migrarLimite(c *Configuracion) bool {
+	if c.Version >= versionConfig {
+		return false
+	}
+	if c.LimiteCaracteres == 1000 {
+		c.LimiteCaracteres = 2000
+	}
+	c.Version = versionConfig
+	return true
 }
 
 // Predeterminada devuelve la configuración de fábrica.
@@ -97,7 +116,8 @@ func Predeterminada() Configuracion {
 			URL:    "https://ulises47123.github.io/la-boticaria-web/",
 			Texto:  "Guía y descargas:",
 		},
-		LimiteCaracteres: 1000,
+		LimiteCaracteres: 2000,
+		Version:          versionConfig,
 	}
 }
 
@@ -133,10 +153,12 @@ func (a *Almacen) Config() Configuracion {
 // los valores por defecto, migra los estilos retirados y valida. No guarda nada.
 func Decodificar(datos []byte) (Configuracion, error) {
 	c := Predeterminada()
+	c.Version = 0 // un archivo sin versión es de antes
 	if err := json.Unmarshal(datos, &c); err != nil {
 		return Configuracion{}, fmt.Errorf("no es un JSON válido (%v)", err)
 	}
 	migrarEstilos(&c)
+	migrarLimite(&c)
 	if err := Validar(c); err != nil {
 		return Configuracion{}, err
 	}
@@ -154,6 +176,7 @@ func (a *Almacen) Guardar(c Configuracion) error {
 	if err := Validar(c); err != nil {
 		return err
 	}
+	c.Version = versionConfig
 	if err := escribirConfig(a.ruta, c); err != nil {
 		return err
 	}
@@ -187,17 +210,25 @@ func (a *Almacen) leer() error {
 		return a.roto
 	}
 	c := Predeterminada()
+	c.Version = 0
 	if err := json.Unmarshal(datos, &c); err != nil {
 		a.roto = fmt.Errorf("%s tiene un error de JSON (%v)", archivoConfig, err)
 		return fmt.Errorf("ayuda: %v; se usan los valores por defecto", a.roto)
 	}
 	migrarEstilos(&c)
+	viejo := migrarLimite(&c)
 	if err := Validar(c); err != nil {
 		a.roto = fmt.Errorf("%s no es válido: %w", archivoConfig, err)
 		return fmt.Errorf("ayuda: %w; se usan los valores por defecto", a.roto)
 	}
 	a.roto = nil
 	a.cfg = c
+	if viejo {
+		// deja la marca; si no se puede escribir, se reintenta en la próxima apertura
+		if err := escribirConfig(a.ruta, c); err != nil {
+			log.Printf("[ayuda] %v", err)
+		}
+	}
 	return nil
 }
 

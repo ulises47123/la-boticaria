@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"unicode/utf16"
 
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -164,8 +165,11 @@ func (b *Bot) comandoAyuda(e *events.Message, categoria string, rx *reaccion) (s
 	return b.enviarAyuda(e, m)
 }
 
+// pieMaximo es lo más largo (en unidades UTF-16, como cuenta WhatsApp) que se manda como pie del banner.
+const pieMaximo = 1000
+
 // enviarAyuda manda la ayuda. Con banner, lo manda como imagen o GIF de la biblioteca con el texto como
-// pie. Si el banner no se puede mandar (el archivo ya no está o WhatsApp lo rechaza), manda solo el texto
+// pie (o aparte, si pasa de pieMaximo). Si el banner no se puede mandar (el archivo ya no está o WhatsApp lo rechaza), manda solo el texto
 // y lo anota en el detalle del registro.
 func (b *Bot) enviarAyuda(e *events.Message, m ayuda.Mensaje) (string, string) {
 	ctx, cancelar := context.WithTimeout(context.Background(), tiempoEnvio)
@@ -173,12 +177,20 @@ func (b *Bot) enviarAyuda(e *events.Message, m ayuda.Mensaje) (string, string) {
 	chat, cita := e.Info.Chat, citaDe(e)
 	detalle := ""
 	if m.Banner.Tipo == "imagen" || m.Banner.Tipo == "gif" {
-		err := b.enviarBannerAyuda(ctx, chat, cita, m)
-		if err == nil {
+		banner := m
+		// un texto largo no entra como pie: el banner va solo y el texto, después
+		aparte := len(utf16.Encode([]rune(m.Texto))) > pieMaximo
+		if aparte {
+			banner.Texto = ""
+		}
+		err := b.enviarBannerAyuda(ctx, chat, cita, banner)
+		if err == nil && !aparte {
 			return "ok", ""
 		}
-		detalle = "banner no enviado, va solo el texto: " + err.Error()
-		log.Printf("[bot] ayuda: %s", detalle)
+		if err != nil {
+			detalle = "banner no enviado, va solo el texto: " + err.Error()
+			log.Printf("[bot] ayuda: %s", detalle)
+		}
 	}
 	if err := b.enviarTextoMencion(ctx, chat, cita, m.Texto, nil); err != nil {
 		log.Printf("[bot] no pude mandar la ayuda: %v", err)

@@ -125,7 +125,8 @@ toman el valor por defecto; las claves desconocidas se ignoran.
 | `categorias_orden` | lista | `[]` | ids de categoría, sin repetir; van primero |
 | `categorias_ocultas` | lista | `[]` | ids de categoría que no aparecen |
 | `enlace` | objeto | `{activo: true, url: "https://ulises47123.github.io/la-boticaria-web/", texto: "Guía y descargas:"}` | url http/https sin espacios si `activo` |
-| `limite_caracteres` | entero | `1000` | 300 a 4000 |
+| `limite_caracteres` | entero | `2000` | 300 a 4000 |
+| `version_config` | entero | `2` | Interno. Un archivo sin versión con `limite_caracteres` 1000 (el valor de fábrica viejo) pasa a 2000 una sola vez. |
 
 Comodines en `titulo`, `saludo` y `pie`: `{bot}`, `{version}`, `{prefijo}`, `{estado}`,
 `{encendido}` (`07/12 19:40`), `{tiempo}` (`3 h 12 min`), `{comandos}` (cantidad). Cualquier otro
@@ -231,8 +232,8 @@ previa y el formato de la vista previa.
 - No se probó en un celular con WhatsApp real. Hay que mandar `investigacion\ayuda\prueba-ayuda.html` a un
   celular y revisar: cuadraditos o signos raros en letras estilizadas, y si las descripciones en cursiva se
   acomodan bien. Las capturas de Chromium a 360 px no reemplazan al cliente de WhatsApp.
-- El tamaño máximo de pie de foto de WhatsApp no está confirmado. El límite por defecto (1000) queda por debajo
-  de lo que se conoce.
+- Los pies de foto o GIF de WhatsApp tienen un límite cercano a 1024 caracteres (no confirmado): con banner, si el texto
+  pasa de 1000 se manda el banner solo y después el texto en otro mensaje.
 - Los acentos en `versalitas` quedan sin convertir (`dejar`): un título con mezcla se muestra entero sin estilo
   (`Básicos`, no `ʙáꜱɪᴄᴏꜱ`). `combinar` estiliza siempre con la marca combinante.
 - No se valida el contenido de `saludo` y `pie` (texto libre); solo el largo y los comodines.
