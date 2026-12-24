@@ -126,7 +126,7 @@ func leerVxTwitter(ctx context.Context, base, id string) (vxPublicacion, error) 
 	return parsearVxTwitter(cuerpo)
 }
 
-// planVxTwitter baja la publicación por vxTwitter: un video (el mismo camino que los demás) o las fotos.
+// planVxTwitter baja la publicación por vxTwitter: los videos (el mismo camino que los demás) y las fotos.
 func (d *Descargador) planVxTwitter(enlace string, lim Limites) plan {
 	return plan{nombre: "vxtwitter", activo: vxActivo, correr: func(ctx context.Context, dir string, em *emisor) (*Resultado, error) {
 		id, ok := idStatusX(enlace)
@@ -142,32 +142,45 @@ func (d *Descargador) planVxTwitter(enlace string, lim Limites) plan {
 			return nil, tecnico("vxtwitter: "+err.Error(), textoGenerico)
 		}
 		titulo := limpiarTitulo(pub.Texto)
-		for _, m := range pub.Medios {
-			if m.Tipo == "image" {
-				continue
-			}
-			archivo, err := bajarArchivo(ctx, m.URL, dir, int64(lim.MegasDocumentoVideoMax)*megaByte)
-			if err != nil {
-				return nil, tecnico(err.Error(), textoGenerico)
-			}
-			v, err := d.videoListo(ctx, archivo, dir, titulo, 0, lim, em)
-			if err != nil {
-				return nil, err
-			}
-			return &Resultado{Titulo: titulo, Video: v, Sensible: pub.Sensible}, nil
-		}
+		var origenes []origenVideo
 		var rutas []string
+		videos := 0
+		var errVideo error
 		for i, m := range pub.Medios {
-			// cada foto en su subcarpeta: bajarArchivo siempre escribe el mismo nombre dentro de la carpeta
-			sub := filepath.Join(dir, fmt.Sprintf("foto-%d", i))
+			if m.Tipo != "image" {
+				if videos++; videos > max(lim.maxVideos, 1) {
+					continue
+				}
+			}
+			// cada medio en su subcarpeta: bajarArchivo siempre escribe el mismo nombre dentro de la carpeta
+			sub := filepath.Join(dir, fmt.Sprintf("medio-%d", i))
 			if err := os.MkdirAll(sub, 0o755); err != nil {
 				return nil, ErrorUsuario{Texto: textoGenerico, Detalle: err.Error()}
 			}
 			archivo, err := bajarArchivo(ctx, m.URL, sub, int64(lim.MegasDocumentoVideoMax)*megaByte)
-			if err != nil {
-				continue
+			switch {
+			case err != nil && m.Tipo != "image":
+				errVideo = tecnico(err.Error(), textoGenerico)
+			case err != nil:
+			case m.Tipo == "image":
+				rutas = append(rutas, archivo)
+			default:
+				origenes = append(origenes, origenVideo{archivo: archivo})
 			}
-			rutas = append(rutas, archivo)
+		}
+		if len(origenes) > 0 {
+			r, err := d.videosListos(ctx, origenes, videos, titulo, dir, lim, em)
+			if err != nil {
+				return nil, err
+			}
+			r.Sensible = pub.Sensible
+			if len(rutas) > 0 {
+				d.agregarFotos(ctx, r, dir, rutas, em)
+			}
+			return r, nil
+		}
+		if errVideo != nil {
+			return nil, errVideo
 		}
 		fotos, omitidas, err := d.fotosDe(ctx, dir, rutas, em)
 		if err != nil {

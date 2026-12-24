@@ -46,6 +46,13 @@ func TestAyudaYtdlp(t *testing.T) {
 	case "archivo":
 		fmt.Println("FIN Prueba\t1\tNA\t" + os.Getenv("DESCARGAS_VIDEO"))
 		os.Exit(0)
+	case "varios": // una publicación con tres videos: el tercero no se puede bajar
+		for range 2 {
+			fmt.Println("FIN Prueba\t1\tNA\t" + os.Getenv("DESCARGAS_VIDEO"))
+			fmt.Println("TOTAL 3")
+		}
+		fmt.Fprintln(os.Stderr, "ERROR: [twitter] 3: no se pudo")
+		os.Exit(1)
 	case "dormir":
 		fmt.Println("PROG   1.0%|10.00MiB|1.00MiB/s|00:50")
 		time.Sleep(30 * time.Second)

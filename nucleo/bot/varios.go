@@ -163,10 +163,15 @@ func (b *Bot) unoDeVarios(ctx context.Context, e *events.Message, p *progreso, e
 	menciones := []string{quien}
 	arroba := "@" + numeroDeJID(quien)
 	titulo := "*" + tituloCorto(r.Titulo) + "*"
-	if v := r.Video; v != nil {
+	if videos := r.Videos(); len(videos) > 0 {
 		p.actualizar(textoEnviando)
-		pie := arroba + "\n" + titulo + "\n_Duración " + duracionTexto(v.Segundos) + "_"
-		return b.enviar(ctx, func(ctx context.Context) error { return b.enviarVideoMencion(ctx, e, v, pie, menciones) })
+		for _, v := range videos {
+			pie := arroba + "\n" + titulo + "\n_Duración " + duracionTexto(v.Segundos) + "_"
+			if err := b.enviar(ctx, func(ctx context.Context) error { return b.enviarVideoMencion(ctx, e, v, pie, menciones) }); err != nil {
+				return err
+			}
+		}
+		return b.enviarFotos(ctx, e, p, r, forzar, false)
 	}
 	// fotos: la mención va en un texto antes, porque pueden salir como sticker, que no lleva pie
 	texto := arroba + "\n" + titulo
@@ -178,9 +183,7 @@ func (b *Bot) unoDeVarios(ctx context.Context, e *events.Message, p *progreso, e
 	if err != nil {
 		return err
 	}
-	sinPie := *r
-	sinPie.Titulo = ""
-	return b.enviarContenido(ctx, e, p, &sinPie, forzar)
+	return b.enviarFotos(ctx, e, p, r, forzar, false)
 }
 
 // enviarVideoMencion manda el video (o el documento) con el pie dado y la mención real.

@@ -161,30 +161,46 @@ func separarSticker(resto string) (bool, string) {
 	return false, resto
 }
 
-// enviarContenido manda lo que bajó /ins: el video como siempre, o las fotos en orden. El pie (título) va
-// solo en la primera foto. Si quedaron fotos fuera del tope, avisa cuántas se mandaron.
+// enviarContenido manda lo que bajó /ins: los videos, cada uno en su mensaje, y después las fotos en orden. El
+// pie (título) va en los videos o, si no hay, en la primera foto. Si algo quedó afuera, avisa cuánto se mandó.
 func (b *Bot) enviarContenido(ctx context.Context, e *events.Message, p *progreso, r *descargas.Resultado, forzarSticker bool) error {
-	if r.Video != nil {
-		return b.enviarVideo(ctx, e, p, r.Video)
+	videos := r.Videos()
+	for _, v := range videos {
+		if err := b.enviarVideo(ctx, e, p, v); err != nil {
+			return err
+		}
 	}
-	if len(r.Fotos) == 0 {
+	return b.enviarFotos(ctx, e, p, r, forzarSticker, len(videos) == 0)
+}
+
+// enviarFotos manda las fotos del resultado y los avisos de lo que quedó afuera. conPie: el título va en la
+// primera foto.
+func (b *Bot) enviarFotos(ctx context.Context, e *events.Message, p *progreso, r *descargas.Resultado, forzarSticker, conPie bool) error {
+	if len(r.Fotos) == 0 && r.Video == nil {
 		return errors.New("descargas no devolvió ni video ni fotos")
 	}
 	p.actualizar(textoEnviando)
 	chat, cita := e.Info.Chat, citaDe(e)
 	for i, f := range r.Fotos {
 		pie := ""
-		if i == 0 && r.Titulo != "" {
+		if conPie && i == 0 && r.Titulo != "" {
 			pie = "*" + r.Titulo + "*"
 		}
 		if err := b.enviarFoto(ctx, chat, cita, f, forzarSticker, pie); err != nil {
 			return err
 		}
 	}
+	var avisos []string
+	if n := len(r.Videos()); r.VideosOmitidos > 0 {
+		avisos = append(avisos, fmt.Sprintf("Mandé %d de %d videos.", n, n+r.VideosOmitidos))
+	}
 	if r.Omitidas > 0 {
-		aviso := fmt.Sprintf("Mandé %d de %d fotos.", len(r.Fotos), len(r.Fotos)+r.Omitidas)
+		avisos = append(avisos, fmt.Sprintf("Mandé %d de %d fotos.", len(r.Fotos), len(r.Fotos)+r.Omitidas))
+	}
+	if len(avisos) > 0 {
+		aviso := strings.Join(avisos, "\n")
 		if _, err := b.envio.EnviarTexto(ctx, chat, aviso, cita); err != nil {
-			log.Printf("[bot] /ins: no pude mandar el aviso de fotos: %v", err)
+			log.Printf("[bot] /ins: no pude mandar el aviso de lo que quedó afuera: %v", err)
 		}
 	}
 	return nil

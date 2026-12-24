@@ -31,6 +31,13 @@ TikTok, video de Facebook y video de X funcionaban; fallaban una publicación de
 - X: yt-dlp → gallery-dl (los dos con la sesión, si hay) → vxTwitter → imagen de la publicación con sus datos.
 - Ninguno usa la vista previa. Si todo falla y no hay otra causa conocida, el aviso es «Ese link está roto o incompleto».
 
+## Varios videos, fotos y planes trabados
+
+- Un status de X o un `/p/` de Instagram baja hasta 5 videos (150 MB en total). Si salió por yt-dlp, gallery-dl busca
+  aparte las fotos (60 s como máximo). En los demás enlaces yt-dlp baja uno solo y el bot avisa cuántos había.
+- Un plan que no escribe nada en su carpeta durante 2 minutos se corta y sigue el próximo. El tope total sigue en 10.
+- Una sola foto con música dura toda la música; con varias, de 2 a 8 s por foto.
+
 ## Plan de extracción (cada fallo se anota en el registro con el plan y el detalle técnico)
 
 | Orden | TikTok | Resto |

@@ -209,3 +209,35 @@ func TestInsDescargaDeWhatsAppFalla(t *testing.T) {
 		t.Errorf("envíos: %q", got)
 	}
 }
+
+// TestInsPublicacionMixta: todos los videos, después las fotos y el aviso de lo que quedó afuera, con un
+// enlace y con varios.
+func TestInsPublicacionMixta(t *testing.T) {
+	mixta := videoDe("Viaje")
+	mixta.MasVideos = []*descargas.Video{{Titulo: "Viaje", Segundos: 9, MP4: []byte("dos")}}
+	mixta.VideosOmitidos = 1
+	mixta.Fotos = []descargas.Foto{fotoPrueba(false, false)}
+	bj := &bajadorVarios{porEnlace: map[string]*descargas.Resultado{"https://a.com/1": mixta, "https://b.com/2": videoDe("Otro")}}
+	for _, c := range []struct {
+		pedido string
+		videos int
+	}{{"/ins https://a.com/1", 2}, {"/ins https://a.com/1 https://b.com/2", 3}} {
+		b, g := nuevoBotVarios(bj)
+		correr(b, evento(grupo, "M"+c.pedido, texto(c.pedido), false))
+		todo := g.lista()
+		videos, foto, aviso := 0, -1, -1
+		for i, ev := range todo {
+			switch {
+			case strings.HasPrefix(ev, "video:"):
+				videos++
+			case ev == "imagen:image/jpeg:":
+				foto = i
+			case strings.Contains(ev, "Mandé 2 de 3 videos."):
+				aviso = i
+			}
+		}
+		if videos != c.videos || foto < 0 || aviso < foto {
+			t.Errorf("%s: %d videos, foto %d, aviso %d en %q", c.pedido, videos, foto, aviso, todo)
+		}
+	}
+}

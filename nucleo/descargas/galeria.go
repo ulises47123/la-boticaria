@@ -15,7 +15,7 @@ import (
 )
 
 // Descarga de TikTok con gallery-dl, igual que la versión de escritorio (galeria.js): video directo, o
-// publicación de fotos con música armada en un video (2-8 s por foto con audio, 3 s sin audio, 720 px, 25 fps).
+// publicación de fotos con música armada en un video (2-8 s por foto con audio, la música entera si es una sola, 3 s sin audio, 720 px, 25 fps).
 
 const (
 	gdlSegMin      = 2.0 // segundos mínimos por foto con audio
@@ -56,10 +56,14 @@ func argsGalleryDl(carpeta, enlace string) []string {
 }
 
 // segundosPorFoto devuelve los segundos por foto y el total. Con audio: duración/n acotada entre 2 y 8 s.
-// Sin audio: 3 s por foto.
+// Una sola foto dura toda la música. Sin audio: 3 s por foto.
 func segundosPorFoto(duracionAudio float64, cantidad int) (segundos, total float64) {
 	if duracionAudio <= 0 {
 		return gdlSegSinAudio, gdlSegSinAudio * float64(cantidad)
+	}
+	if cantidad == 1 {
+		segundos = math.Max(gdlSegMin, duracionAudio)
+		return segundos, segundos
 	}
 	segundos = math.Min(gdlSegMax, math.Max(gdlSegMin, duracionAudio/float64(cantidad)))
 	return segundos, segundos * float64(cantidad)

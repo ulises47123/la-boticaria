@@ -18,7 +18,9 @@ const enlaceTikTok = "https://www.tiktok.com/@alguien/video/1"
 // bajarOrden corre la cadena de planes de un enlace, sin resolverlo (no toca la red).
 func bajarOrden(t *testing.T, ctx context.Context, d *Descargador, enlace string) (*Resultado, error) {
 	t.Helper()
-	return d.cadena(ctx, t.TempDir(), &emisor{ahora: time.Now}, d.planesPara(enlaceResuelto{url: enlace}, d.limites()), nil)
+	lim := d.limites()
+	lim.maxVideos = VideosMaximos
+	return d.cadena(ctx, t.TempDir(), &emisor{ahora: time.Now}, d.planesPara(enlaceResuelto{url: enlace}, lim), nil)
 }
 
 func ffmpegReal(t *testing.T) string {

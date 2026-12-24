@@ -42,8 +42,13 @@ func esDefinitivo(err error) bool {
 	return errors.As(err, &d) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// Contenido baja lo que haya en el enlace: un video o una o más fotos.
+// Contenido baja lo que haya en el enlace: uno o más videos, una o más fotos, o las dos cosas.
 func (d *Descargador) Contenido(ctx context.Context, enlace string, avance Avance) (*Resultado, error) {
+	return d.contenido(ctx, enlace, avance, VideosMaximos)
+}
+
+// contenido es Contenido con un tope de videos.
+func (d *Descargador) contenido(ctx context.Context, enlace string, avance Avance, maxVideos int) (*Resultado, error) {
 	ctx, est := estadoDe(ctx)
 	if err := d.validar(); err != nil {
 		return nil, publico(err)
@@ -69,6 +74,7 @@ func (d *Descargador) Contenido(ctx context.Context, enlace string, avance Avanc
 		}
 	}
 	lim := d.limites()
+	lim.maxVideos = maxVideos
 	var r *Resultado
 	err = d.ejecutar(ctx, avance, func(ctx context.Context, dir string, em *emisor) error {
 		var err error
@@ -146,7 +152,8 @@ func (d *Descargador) galleryConfigurado() bool {
 func (d *Descargador) planYtdlp(enlace string, lim Limites) plan {
 	return plan{nombre: "yt-dlp", correr: func(ctx context.Context, dir string, em *emisor) (*Resultado, error) {
 		extra := d.argsCookies(ctx, enlace)
-		r, err := d.bajarConArgs(ctx, dir, modoEnlace, enlace, lim.MinutosEnlace, lim.MegasDocumentoVideoMax, lim.MegasVideoMax, em, extra)
+		infos, total, err := d.bajarTodos(ctx, dir, modoEnlace, enlace, lim.MinutosEnlace, lim.MegasDocumentoVideoMax, lim.MegasVideoMax, em,
+			append(argsVarios(enlace, lim.maxVideos), extra...))
 		if err != nil {
 			d.registrarFallaSesion(ctx, extra != nil && esX(enlace), textoError(err))
 			if esTikTok(enlace) && reNoExisteTikTok.MatchString(textoError(err)) {
@@ -155,11 +162,18 @@ func (d *Descargador) planYtdlp(enlace string, lim Limites) plan {
 			}
 			return nil, err
 		}
-		v, err := d.videoListo(ctx, r.archivo, dir, r.titulo, float64(r.segundos), lim, em)
+		origenes := make([]origenVideo, len(infos))
+		for i, info := range infos {
+			origenes[i] = origenVideo{info.archivo, float64(info.segundos)}
+		}
+		r, err := d.videosListos(ctx, origenes, total, infos[0].titulo, dir, lim, em)
 		if err != nil {
 			return nil, err
 		}
-		return &Resultado{Titulo: r.titulo, Video: v}, nil
+		if lim.maxVideos > 1 && esPublicacionMixta(enlace) && d.galleryConfigurado() {
+			d.sumarFotos(ctx, r, enlace, dir, extra, em)
+		}
+		return r, nil
 	}}
 }
 
@@ -178,11 +192,20 @@ func (d *Descargador) planGalleryDl(enlace string, lim Limites) plan {
 		}
 		switch {
 		case len(g.videos) > 0:
-			v, err := d.videoListo(ctx, g.videos[0], dir, g.titulo, g.duracion, lim, em)
+			origenes := make([]origenVideo, len(g.videos))
+			for i, v := range g.videos {
+				origenes[i] = origenVideo{archivo: v}
+			}
+			origenes[0].segundos = g.duracion
+			r, err := d.videosListos(ctx, origenes, 0, g.titulo, dir, lim, em)
 			if err != nil {
 				return nil, err
 			}
-			return &Resultado{Titulo: g.titulo, Video: v, Sensible: g.sensible}, nil
+			r.Sensible = g.sensible
+			if len(g.imagenes) > 0 && !esTikTok(enlace) {
+				d.agregarFotos(ctx, r, dir, g.imagenes, em)
+			}
+			return r, nil
 		case len(g.imagenes) > 0 && g.audio != "":
 			v, err := d.galeriaFotos(ctx, g, g.titulo, dir, lim, em)
 			if err != nil {
@@ -279,13 +302,20 @@ func (d *Descargador) cadena(ctx context.Context, dir string, em *emisor, planes
 		if err := os.MkdirAll(sub, 0o755); err != nil {
 			return nil, ErrorUsuario{Texto: textoGenerico, Detalle: err.Error()}
 		}
-		r, err := p.correr(ctx, sub, em)
+		// un plan que no avanza se corta y sigue el próximo, para que uno trabado no gaste todo el tiempo
+		pctx, soltar := vigilar(ctx, sub)
+		r, err := p.correr(pctx, sub, em)
+		trabado := errors.Is(context.Cause(pctx), errTrabado)
+		soltar()
 		if err == nil {
 			r.Plan = p.nombre
 			return r, nil
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		if trabado {
+			err = ErrorUsuario{Texto: textoTiempo, Detalle: errTrabado.Error()}
 		}
 		logFalla(p.nombre, err, append(ocultar, dir, sub))
 		if esDefinitivo(err) {
@@ -325,9 +355,12 @@ func terminarResultado(r *Resultado, enlace string) {
 		titulo = tituloPorDefecto(enlace)
 	}
 	r.Titulo = titulo
-	if r.Video != nil {
-		r.Video.Titulo = titulo
-		r.Video.NombreArchivo = saneaNombre(titulo) + ".mp4"
+	for i, v := range r.Videos() {
+		v.Titulo = titulo
+		v.NombreArchivo = saneaNombre(titulo) + ".mp4"
+		if i > 0 {
+			v.NombreArchivo = fmt.Sprintf("%s (%d).mp4", saneaNombre(titulo), i+1)
+		}
 	}
 }
 
