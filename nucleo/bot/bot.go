@@ -10,6 +10,8 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -125,6 +127,8 @@ type Opciones struct {
 	Ayuda *ayuda.Almacen
 	// Version es la versión de la app que se muestra en .ayuda (versionApp).
 	Version string
+	// DirJoin es donde .z guarda los archivos sin confirmar. "" = una carpeta temporal.
+	DirJoin string
 }
 
 // Bot procesa los mensajes entrantes.
@@ -154,6 +158,7 @@ type Bot struct {
 	ayuda   *ayuda.Almacen
 	version string
 
+	joins      joins // archivos de .z sin confirmar (ver join.go)
 	registro   *Registro
 	dup        *antiDup
 	colaVideo  chan struct{}
@@ -213,6 +218,11 @@ func Nuevo(o Opciones) *Bot {
 		ayuda:          o.Ayuda,
 		version:        o.Version,
 	}
+	b.joins.raiz = o.DirJoin
+	if b.joins.raiz == "" {
+		b.joins.raiz = filepath.Join(os.TempDir(), "laboticaria-join")
+	}
+	b.joins.limpiar(reloj())
 	b.salida = &salidaCanal{Enviador: o.Enviador, b: b, lotes: map[string]*lote{}}
 	b.dormir, b.dado = time.Sleep, tirarDado
 	b.fijarPaquete()
@@ -537,6 +547,10 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 		return b.comandoSticker(e, contenido, resto, false, rx), ""
 	case "sa":
 		return b.comandoSticker(e, contenido, resto, true, rx), ""
+	case "z":
+		return b.comandoJoin(e, contenido, resto), ""
+	case "zz":
+		return b.comandoUnir(e, rx), ""
 	case "a":
 		return b.comandoAudio(e, contenido), ""
 	case "canal":

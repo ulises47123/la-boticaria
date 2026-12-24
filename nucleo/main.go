@@ -302,6 +302,7 @@ func main() {
 		Ayuda:         almacenAyuda,
 		Recordatorios: recsBot,
 		Version:       *versionFlag,
+		DirJoin:       filepath.Join(carpeta, "join"),
 	})
 	cliente.AlRecibirMensaje(miBot.Manejar)
 	cliente.AlCambiarGrupo(miBot.ManejarCambioGrupo)
