@@ -18,7 +18,7 @@ type Clave struct {
 // quita la reacción. WhatsApp reemplaza la reacción anterior del mismo mensaje.
 // Usa BuildReaction (whatsmeow send.go:551), que arma el ReactionMessage con la clave del mensaje.
 func (c *Cliente) Reaccionar(ctx context.Context, clave Clave, emoji string) error {
-	msg := c.wm.BuildReaction(clave.Chat, clave.Remitente, types.MessageID(clave.ID), emoji)
-	_, err := c.wm.SendMessage(ctx, clave.Chat, msg)
+	msg := c.wm().BuildReaction(clave.Chat, clave.Remitente, types.MessageID(clave.ID), emoji)
+	_, err := c.wm().SendMessage(ctx, clave.Chat, msg)
 	return err
 }
