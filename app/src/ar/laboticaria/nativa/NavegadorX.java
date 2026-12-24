@@ -27,8 +27,11 @@ import java.util.Locale;
  * Pantalla para iniciar sesión en X con el WebView del sistema. Solo navega por los dominios de X
  * y su login; el resto se abre en el navegador. Al tocar Listo guarda la sesión para el motor
  * (CuentaX.guardarSesion). Sin puente JS: la página de X no ve nada de la app.
+ * Con el extra SITIO = TIKTOK hace lo mismo para TikTok (CuentaTikTok).
  */
 public class NavegadorX extends Activity {
+    static final String SITIO = "sitio";
+    static final String TIKTOK = "tiktok";
     private static final String INICIO = "https://x.com/i/flow/login";
     /** Lee el href del link de perfil (para saber el @usuario). "" si no está en la página. */
     private static final String JS_PERFIL =
@@ -36,17 +39,19 @@ public class NavegadorX extends Activity {
                     + "return a?(a.getAttribute('href')||''):'';})()";
     private static final long ESPERA_JS_MS = 1500;
     private static final String AVISO_SIN_SESION =
-            "No se encontró la sesión de X. Iniciá sesión y tocá Listo.";
+            "No se encontró la sesión. Iniciá sesión y tocá Listo.";
 
     private WebView web;
     private Handler handler;
     /** Hay un Listo en curso (para no guardar dos veces). */
     private boolean enCurso;
+    private boolean tiktok;
 
     @Override
     protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
         handler = new Handler(Looper.getMainLooper());
+        tiktok = TIKTOK.equals(getIntent().getStringExtra(SITIO));
 
         LinearLayout raiz = new LinearLayout(this);
         raiz.setOrientation(LinearLayout.VERTICAL);
@@ -59,7 +64,7 @@ public class NavegadorX extends Activity {
         barra.setPadding(m, m, m, m);
 
         TextView titulo = new TextView(this);
-        titulo.setText("Cuenta de X");
+        titulo.setText(tiktok ? "Cuenta de TikTok" : "Cuenta de X");
         titulo.setTextSize(20);
         titulo.setTextColor(getColor(R.color.texto));
         titulo.setTypeface(titulo.getTypeface(), Typeface.BOLD);
@@ -79,7 +84,7 @@ public class NavegadorX extends Activity {
         setContentView(raiz);
 
         configurarWeb();
-        web.loadUrl(INICIO);
+        web.loadUrl(tiktok ? CuentaTikTok.INICIO : INICIO);
     }
 
     @SuppressWarnings("deprecation")
@@ -108,12 +113,15 @@ public class NavegadorX extends Activity {
         String esquema = url.getScheme() == null ? "" : url.getScheme().toLowerCase(Locale.ROOT);
         if (esquema.equals("about") || esquema.equals("blob") || esquema.equals("data")) return false;
         if ((esquema.equals("http") || esquema.equals("https")) && hostPermitido(url.getHost())) return false;
+        // TikTok insiste en abrir su propia app (snssdk…://): se descarta para no perder el inicio de sesión
+        if (tiktok && !esquema.equals("http") && !esquema.equals("https")) return true;
         abrirAfuera(url.toString());
         return true;
     }
 
-    private static boolean hostPermitido(String host) {
+    private boolean hostPermitido(String host) {
         if (host == null) return false;
+        if (tiktok) return CuentaTikTok.hostPermitido(host);
         String h = host.toLowerCase(Locale.ROOT);
         return h.equals("x.com") || h.endsWith(".x.com")
                 || h.equals("twitter.com") || h.endsWith(".twitter.com")
@@ -172,7 +180,7 @@ public class NavegadorX extends Activity {
     private void terminar(String perfilHref, boolean salirSiFalla) {
         final Context app = getApplicationContext();
         new Thread(() -> {
-            final boolean ok = CuentaX.guardarSesion(app, perfilHref);
+            final boolean ok = tiktok ? CuentaTikTok.guardarSesion(app) : CuentaX.guardarSesion(app, perfilHref);
             runOnUiThread(() -> {
                 if (ok) {
                     finish();

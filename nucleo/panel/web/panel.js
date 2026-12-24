@@ -3325,7 +3325,7 @@
     CUENTA_X.nodo = nodo;
     cargarCuentaX();
     return el('section', { class: 'tarjeta' },
-      el('h2', {}, 'Cuenta de X'),
+      el('h2', {}, 'Cuentas de X y TikTok'),
       nodo);
   }
 
@@ -3446,6 +3446,25 @@
         'Apagado: en grupos no se manda contenido marcado como sensible.',
         !!m.sensible_grupos,
         (v) => guardarMotor({ sensible_grupos: v }, 'Contenido sensible en grupos: ' + (v ? 'permitido.' : 'no se manda.'))));
+    }
+
+    // TikTok: segunda sesión opcional. .ins la usa solo si no pudo bajar el link sin sesión
+    if (!sinMotor && hayApp && puede('abrirNavegadorTikTok')) {
+      const hayTikTok = !!m.sesion_tiktok;
+      const botonesTikTok = [el('button', { type: 'button', class: 'boton',
+        on: { click: () => ejecutar('abrirNavegadorTikTok') } }, hayTikTok ? 'Volver a iniciar sesión' : 'Iniciar sesión en TikTok')];
+      if (hayTikTok) {
+        botonesTikTok.push(el('button', { type: 'button', class: 'boton peligro', on: { click: async () => {
+          const ok = await confirmar('¿Cerrar la sesión de TikTok?', 'Se borra la sesión de TikTok de la app. La de X no cambia.', 'Cerrar sesión', true);
+          if (!ok) return;
+          if (ejecutar('cerrarSesionTikTok') === true) aviso('Sesión de TikTok cerrada.');
+          else aviso('No se pudo cerrar la sesión.', true);
+          await cargarCuentaX();
+        } } }, 'Cerrar sesión'));
+      }
+      filas.push(el('div', { class: 'nombre lista-sep', role: 'status' }, hayTikTok ? 'TikTok: sesión iniciada' : 'TikTok: sin sesión'),
+        el('p', { class: 'ayuda' }, 'El bot la usa solo cuando un link de TikTok no se puede bajar sin sesión. La puede usar quien elegiste en «Usar la cuenta».'),
+        el('div', { class: 'botones' }, botonesTikTok));
     }
 
     filas.push(el('p', { class: 'ayuda lista-sep' },

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -123,9 +124,9 @@ final class CuentaX {
             Thread.currentThread().interrupt();
         }
         long ahora = System.currentTimeMillis();
-        List<String> lineas = leerBaseWebView(c, ahora);
+        List<String> lineas = leerBaseWebView(c, ahora, CuentaX::esDeX);
         if (!tieneAuth(lineas)) {
-            lineas = cookiesDelGestor(ahora);
+            lineas = cookiesDelGestor(ahora, ORIGEN_X, DOMINIO_X);
         }
         if (!tieneAuth(lineas)) {
             borrarCookies(c);
@@ -133,7 +134,7 @@ final class CuentaX {
             return false;
         }
         try {
-            escribirCookies(c, lineas);
+            escribirCookies(c, ARCHIVO_COOKIES, lineas);
         } catch (IOException e) {
             Registro.linea(c, "Cuenta de X: no pude guardar la sesión (" + e.getClass().getSimpleName() + ").");
             return false;
@@ -148,8 +149,8 @@ final class CuentaX {
         return true;
     }
 
-    /** Método A: lee la base de cookies del WebView en solo lectura. */
-    private static List<String> leerBaseWebView(Context c, long ahora) {
+    /** Método A: lee la base de cookies del WebView en solo lectura. deSitio elige de qué hosts son. */
+    static List<String> leerBaseWebView(Context c, long ahora, Predicate<String> deSitio) {
         List<String> out = new ArrayList<>();
         String[] rutas = {"app_webview/Default/Cookies", "app_webview/Cookies"};
         for (String ruta : rutas) {
@@ -162,7 +163,7 @@ final class CuentaX {
                 try (Cursor cur = db.rawQuery(sql, null)) {
                     while (cur.moveToNext()) {
                         String host = cur.getString(0);
-                        if (!esDeX(host)) continue;
+                        if (!deSitio.test(host)) continue;
                         String nombre = nuevoTexto(cur.getString(1));
                         String valor = nuevoTexto(cur.getString(2));
                         String path = cur.getString(3);
@@ -183,15 +184,15 @@ final class CuentaX {
     }
 
     /** Método B: CookieManager (no ve las HttpOnly, por eso va de segundo). */
-    private static List<String> cookiesDelGestor(long ahora) {
+    static List<String> cookiesDelGestor(long ahora, String origen, String dominio) {
         List<String> out = new ArrayList<>();
-        String todas = CookieManager.getInstance().getCookie(ORIGEN_X);
+        String todas = CookieManager.getInstance().getCookie(origen);
         if (todas == null || todas.isEmpty()) return out;
         long exp = ahora / 1000L + DIAS_COOKIE * 86400L;
         for (String par : todas.split(";")) {
             int i = par.indexOf('=');
             if (i <= 0) continue;
-            String linea = linea(DOMINIO_X, "/", true, false, exp,
+            String linea = linea(dominio, "/", true, false, exp,
                     par.substring(0, i).trim(), par.substring(i + 1).trim());
             if (linea != null) out.add(linea);
         }
@@ -244,9 +245,13 @@ final class CuentaX {
     }
 
     private static boolean tieneAuth(List<String> lineas) {
+        return tieneCookie(lineas, "auth_token");
+    }
+
+    static boolean tieneCookie(List<String> lineas, String nombre) {
         for (String l : lineas) {
             String[] f = l.split("\t", -1);
-            if (f.length >= 7 && "auth_token".equals(f[5]) && !f[6].isEmpty()) return true;
+            if (f.length >= 7 && nombre.equals(f[5]) && !f[6].isEmpty()) return true;
         }
         return false;
     }
@@ -268,10 +273,10 @@ final class CuentaX {
     }
 
     /** Escribe a un .tmp y lo renombra, con permisos privados. */
-    private static void escribirCookies(Context c, List<String> lineas) throws IOException {
+    static void escribirCookies(Context c, String archivo, List<String> lineas) throws IOException {
         File dir = carpeta(c);
-        File tmp = new File(dir, ARCHIVO_COOKIES + ".tmp");
-        File fin = new File(dir, ARCHIVO_COOKIES);
+        File tmp = new File(dir, archivo + ".tmp");
+        File fin = new File(dir, archivo);
         try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
             w.write("# Netscape HTTP Cookie File\n");
             for (String l : lineas) {

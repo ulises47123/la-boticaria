@@ -19,6 +19,8 @@ import (
 const (
 	nombreCookies = "cookies.txt"
 	nombreUsuario = "usuario.txt"
+	// nombreCookiesTikTok es la sesión de TikTok, en la misma carpeta. Solo se usa para enlaces de TikTok.
+	nombreCookiesTikTok = "tiktok-cookies.txt"
 	// NombreVencida es el archivo, dentro de la carpeta de datos, que marca la sesión como vencida.
 	NombreVencida = "cuenta-x-vencida.json"
 )
@@ -36,6 +38,8 @@ type estadoX struct {
 	vx          bool // el plan vxTwitter está encendido (ConVxTwitter)
 	vencio      bool // esta llamada marcó la sesión como vencida (solo la primera vez por vencimiento)
 	fallaSesion bool // algún plan falló pidiendo sesión
+	noExiste    bool // el sitio dijo que la publicación no existe
+	tiktok      bool // este plan de TikTok usa la sesión guardada (conSesionTikTok)
 }
 
 // conEstado copia el estado que ya hay en el contexto, lo cambia y lo devuelve en un contexto nuevo.
@@ -85,12 +89,15 @@ func VencioCuentaX(ctx context.Context) bool {
 	return ok && e.vencio
 }
 
-// rutaCookies devuelve la ruta de cookies.txt solo si existe y no está vacío.
-func rutaCookies(carpeta string) (string, bool) {
+// rutaCookies devuelve la ruta de cookies.txt (X) solo si existe y no está vacío.
+func rutaCookies(carpeta string) (string, bool) { return rutaSesion(carpeta, nombreCookies) }
+
+// rutaSesion devuelve la ruta de un archivo de cookies de la carpeta solo si existe y no está vacío.
+func rutaSesion(carpeta, nombre string) (string, bool) {
 	if carpeta == "" {
 		return "", false
 	}
-	ruta := filepath.Join(carpeta, nombreCookies)
+	ruta := filepath.Join(carpeta, nombre)
 	info, err := os.Stat(ruta)
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 		return "", false
@@ -121,6 +128,32 @@ func (d *Descargador) argsCookiesX(ctx context.Context, enlace string) []string 
 		return nil
 	}
 	return []string{"--cookies", ruta}
+}
+
+// argsCookies devuelve las cookies que corresponden al enlace: las de X, o las de TikTok si el plan es con sesión.
+func (d *Descargador) argsCookies(ctx context.Context, enlace string) []string {
+	if e, ok := ctx.Value(claveEstadoX{}).(*estadoX); ok && e.tiktok && esTikTok(enlace) {
+		if ruta, ok := rutaSesion(d.CuentaX, nombreCookiesTikTok); ok {
+			return []string{"--cookies", ruta}
+		}
+	}
+	return d.argsCookiesX(ctx, enlace)
+}
+
+// conSesionTikTok repite un plan de TikTok con la sesión guardada. Solo corre si la persona puede usar las
+// cuentas (igual que la de X) y hay una sesión de TikTok.
+func (d *Descargador) conSesionTikTok(p plan) plan {
+	correr := p.correr
+	return plan{
+		nombre: p.nombre + " con sesión",
+		activo: func(ctx context.Context) bool {
+			_, hay := rutaSesion(d.CuentaX, nombreCookiesTikTok)
+			return hay && usaCuentaX(ctx)
+		},
+		correr: func(ctx context.Context, dir string, em *emisor) (*Resultado, error) {
+			return correr(conEstado(ctx, func(e *estadoX) { e.tiktok = true }), dir, em)
+		},
+	}
 }
 
 // registrarFallaSesion mira la salida de gallery-dl o yt-dlp. Si X pidió sesión, lo anota en el estado de la
@@ -198,6 +231,7 @@ type EstadoCuentaX struct {
 	Sesion  bool
 	Usuario string
 	Vencida bool
+	TikTok  bool // hay una sesión de TikTok guardada
 }
 
 // LeerEstadoCuentaX lee el estado de la cuenta desde la carpeta de cuenta y el archivo de vencimiento.
@@ -210,6 +244,7 @@ func LeerEstadoCuentaX(carpeta, archivoVencida string) EstadoCuentaX {
 	if datos, err := os.ReadFile(filepath.Join(carpeta, nombreUsuario)); err == nil {
 		e.Usuario = strings.TrimSpace(string(datos))
 	}
+	_, e.TikTok = rutaSesion(carpeta, nombreCookiesTikTok)
 	ruta, ok := rutaCookies(carpeta)
 	e.Sesion = ok
 	if ok {

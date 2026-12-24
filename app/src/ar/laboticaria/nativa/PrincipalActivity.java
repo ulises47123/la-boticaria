@@ -703,6 +703,19 @@ public class PrincipalActivity extends Activity {
             runOnUiThread(() -> startActivity(new Intent(PrincipalActivity.this, NavegadorX.class)));
         }
 
+        /** Abre la misma pantalla para iniciar sesión en TikTok. */
+        @JavascriptInterface
+        public void abrirNavegadorTikTok() {
+            runOnUiThread(() -> startActivity(new Intent(PrincipalActivity.this, NavegadorX.class)
+                    .putExtra(NavegadorX.SITIO, NavegadorX.TIKTOK)));
+        }
+
+        /** Quita la sesión de TikTok de la app (la de X no se toca). */
+        @JavascriptInterface
+        public boolean cerrarSesionTikTok() {
+            return CuentaTikTok.cerrarSesion(PrincipalActivity.this);
+        }
+
         /** {"sesion","usuario","cache_bytes","auto_limpieza","ultima_limpieza"} */
         @JavascriptInterface
         public String estadoCuentaX() {

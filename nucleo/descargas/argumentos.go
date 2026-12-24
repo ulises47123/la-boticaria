@@ -370,10 +370,10 @@ func errorDeYtdlp(lineas []string, m modo, limiteMegas int) error {
 		}
 	}
 	if m == modoEnlace && reLogin.MatchString(detalle) {
-		return ErrorUsuario{Texto: "La página no dejó bajarlo: el video es privado, pide iniciar sesión o bloqueó la descarga por ahora."}
+		return ErrorUsuario{Texto: "La página no dejó bajarlo: el video es privado, pide iniciar sesión o bloqueó la descarga por ahora.", Detalle: detalle}
 	}
 	if m == modoEnlace && reSinFormatos.MatchString(detalle) {
-		return ErrorUsuario{Texto: "No encontré ningún video en ese enlace."}
+		return ErrorUsuario{Texto: textoSinFormatos, Detalle: detalle}
 	}
 	if reTamano.MatchString(detalle) {
 		return ErrorUsuario{Texto: fmt.Sprintf("El archivo pesa más de %d MB, no lo puedo mandar.", limiteMegas)}

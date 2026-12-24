@@ -52,6 +52,8 @@ type Descargador struct {
 	CuentaX string
 	// VencidaArchivo es <datos>/cuenta-x-vencida.json: marca la sesión de X como vencida. Vacío = no se marca.
 	VencidaArchivo string
+	// Tarjeta dibuja la imagen de una publicación de X que no tiene nada para bajar. nil = no se manda imagen.
+	Tarjeta func(nombre, usuario, fecha, texto string) ([]byte, error)
 }
 
 // Limites son los topes de minutos y megas, iguales a la sección "descargas" de config-por-defecto.json.
@@ -375,6 +377,10 @@ func (d *Descargador) aMp4Compatible(ctx context.Context, archivo, dir string, e
 	info, err := d.probar(ctx, archivo)
 	if err != nil {
 		return "", infoVideo{}, err
+	}
+	if info.Codec == "" {
+		// en una publicación de fotos, yt-dlp puede bajar solo la música: no es un video, sigue el próximo plan
+		return "", infoVideo{}, ErrorUsuario{Texto: textoSinVideo, Detalle: "el archivo bajado no tiene imagen"}
 	}
 	imagenOk := info.Codec == "h264" && info.PixFmt == "yuv420p"
 	audioOk := info.Audio == "" || info.Audio == "aac"

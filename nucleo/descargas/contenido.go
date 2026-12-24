@@ -81,8 +81,11 @@ func (d *Descargador) Contenido(ctx context.Context, enlace string, avance Avanc
 	})
 	if err != nil {
 		// X pidió sesión en algún plan: el bot lo explica (la persona puede pedirle al dueño que la inicie)
-		if est.fallaSesion && (esX(objetivo) || esX(res.url)) {
+		if est.fallaSesion && !est.noExiste && (esX(objetivo) || esX(res.url)) {
 			return nil, ErrorUsuario{Texto: textoGenerico, Detalle: "el enlace de X pide iniciar sesión", PideSesionX: true}
+		}
+		if esTikTok(res.url) || esX(res.url) {
+			return nil, linkRoto(publico(err), est.noExiste)
 		}
 		return nil, publico(err)
 	}
@@ -99,18 +102,24 @@ func (d *Descargador) planesPara(res enlaceResuelto, lim Limites) []plan {
 	}
 	switch {
 	case esTikTok(res.url):
+		// TikTok: yt-dlp y gallery-dl sin sesión; después, los dos con la sesión guardada (si la hay)
+		planes = append(planes, d.planYtdlp(res.url, lim))
 		if d.galleryConfigurado() {
 			planes = append(planes, d.planGalleryDl(res.url, lim))
 		}
-		planes = append(planes, d.planYtdlp(res.url, lim))
+		planes = append(planes, d.conSesionTikTok(d.planYtdlp(res.url, lim)))
+		if d.galleryConfigurado() {
+			planes = append(planes, d.conSesionTikTok(d.planGalleryDl(res.url, lim)))
+		}
 	case esX(res.url):
-		// X: gallery-dl (con cookies si las hay), yt-dlp y vxTwitter (solo si está encendido y es un status)
+		// X: yt-dlp y gallery-dl, los dos con la sesión guardada si la hay; vxTwitter y, si no hay nada para
+		// bajar, la imagen de la publicación (estos dos solo si vxTwitter está encendido y es un status)
+		planes = append(planes, d.planYtdlp(res.url, lim))
 		if d.galleryConfigurado() {
 			planes = append(planes, d.planGalleryDl(res.url, lim))
 		}
-		planes = append(planes, d.planYtdlp(res.url, lim))
 		if _, ok := idStatusX(res.url); ok {
-			planes = append(planes, d.planVxTwitter(res.url, lim))
+			planes = append(planes, d.planVxTwitter(res.url, lim), d.planCaptura(res.url))
 		}
 	default:
 		planes = append(planes, d.planYtdlp(res.url, lim))
@@ -118,7 +127,10 @@ func (d *Descargador) planesPara(res enlaceResuelto, lim Limites) []plan {
 			planes = append(planes, d.planGalleryDl(res.url, lim))
 		}
 	}
-	planes = append(planes, d.planVistaPrevia(res.url, lim))
+	// la vista previa de TikTok y de X no sirve: da una foto suelta sin sonido o el logo del sitio
+	if !esTikTok(res.url) && !esX(res.url) {
+		planes = append(planes, d.planVistaPrevia(res.url, lim))
+	}
 	if res.imgurl != "" && res.imgurl != res.url {
 		planes = append(planes, d.planDirecto(res.imgurl, lim))
 	}
@@ -133,10 +145,14 @@ func (d *Descargador) galleryConfigurado() bool {
 // planYtdlp baja el video con yt-dlp (formatos hasta 720p, preferidos los que entran en MegasVideoMax).
 func (d *Descargador) planYtdlp(enlace string, lim Limites) plan {
 	return plan{nombre: "yt-dlp", correr: func(ctx context.Context, dir string, em *emisor) (*Resultado, error) {
-		extra := d.argsCookiesX(ctx, enlace)
+		extra := d.argsCookies(ctx, enlace)
 		r, err := d.bajarConArgs(ctx, dir, modoEnlace, enlace, lim.MinutosEnlace, lim.MegasDocumentoVideoMax, lim.MegasVideoMax, em, extra)
 		if err != nil {
-			d.registrarFallaSesion(ctx, extra != nil, textoError(err))
+			d.registrarFallaSesion(ctx, extra != nil && esX(enlace), textoError(err))
+			if esTikTok(enlace) && reNoExisteTikTok.MatchString(textoError(err)) {
+				_, est := estadoDe(ctx)
+				est.noExiste = true
+			}
 			return nil, err
 		}
 		v, err := d.videoListo(ctx, r.archivo, dir, r.titulo, float64(r.segundos), lim, em)
@@ -150,10 +166,10 @@ func (d *Descargador) planYtdlp(enlace string, lim Limites) plan {
 // planGalleryDl baja la publicación con gallery-dl: video, fotos con música (video) o fotos.
 func (d *Descargador) planGalleryDl(enlace string, lim Limites) plan {
 	return plan{nombre: "gallery-dl", correr: func(ctx context.Context, dir string, em *emisor) (*Resultado, error) {
-		extra := d.argsCookiesX(ctx, enlace)
+		extra := d.argsCookies(ctx, enlace)
 		salida, err := d.correrGalleryDl(ctx, insertarAntesDe(argsGalleryDl(dir, enlace), 1, extra))
 		if err != nil {
-			d.registrarFallaSesion(ctx, extra != nil, salida)
+			d.registrarFallaSesion(ctx, extra != nil && esX(enlace), salida)
 			return nil, tecnico("gallery-dl: "+detalleGallery(salida), "")
 		}
 		g, err := leerGaleria(dir)
@@ -180,8 +196,8 @@ func (d *Descargador) planGalleryDl(enlace string, lim Limites) plan {
 			}
 			return &Resultado{Titulo: g.titulo, Fotos: fotos, Omitidas: omitidas, Sensible: g.sensible}, nil
 		}
-		d.registrarFallaSesion(ctx, extra != nil, salida)
-		return nil, ErrorUsuario{Texto: "No encontré video ni fotos en ese enlace.", Detalle: "gallery-dl no dejó archivos"}
+		d.registrarFallaSesion(ctx, extra != nil && esX(enlace), salida)
+		return nil, ErrorUsuario{Texto: textoSinArchivos, Detalle: "gallery-dl no dejó archivos"}
 	}}
 }
 

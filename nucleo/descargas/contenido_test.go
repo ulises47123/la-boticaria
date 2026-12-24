@@ -174,10 +174,10 @@ func TestPlanesParaOrden(t *testing.T) {
 	if got := nombres(d.planesPara(res, lim)); !slices.Equal(got, []string{"yt-dlp", "vista previa"}) {
 		t.Errorf("planes = %v", got)
 	}
-	// TikTok con gallery-dl: gallery-dl primero; el directo va antes si ya es archivo; imgurl al final
+	// TikTok: yt-dlp, gallery-dl y los dos con sesión (corren solo si la hay); el directo va antes si ya es archivo; imgurl al final
 	d.GalleryDL = []string{"gdl"}
 	res = enlaceResuelto{url: "https://vt.tiktok.com/x/", imgurl: "https://img.invalid/a.jpg", tipo: "video/mp4"}
-	want := []string{"directo", "gallery-dl", "yt-dlp", "vista previa", "directo"}
+	want := []string{"directo", "yt-dlp", "gallery-dl", "yt-dlp con sesión", "gallery-dl con sesión", "directo"}
 	if got := nombres(d.planesPara(res, lim)); !slices.Equal(got, want) {
 		t.Errorf("planes TikTok = %v, se esperaba %v", got, want)
 	}

@@ -24,6 +24,13 @@ TikTok, video de Facebook y video de X funcionaban; fallaban una publicación de
 4. Se limpian parámetros de rastreo que molestan a gallery-dl (`rdid`, `share_url`, `mibextid`, `s`, `t` de X
    no hace falta tocar; quitar solo `rdid`, `share_url`, `mibextid`).
 
+## Orden para TikTok y X (reemplaza la tabla de abajo para esos dos sitios)
+
+- TikTok: yt-dlp → gallery-dl → yt-dlp con sesión → gallery-dl con sesión. La sesión es `tiktok-cookies.txt`, en la
+  carpeta de `-cuenta-x`; la usan los mismos que la de X.
+- X: yt-dlp → gallery-dl (los dos con la sesión, si hay) → vxTwitter → imagen de la publicación con sus datos.
+- Ninguno usa la vista previa. Si todo falla y no hay otra causa conocida, el aviso es «Ese link está roto o incompleto».
+
 ## Plan de extracción (cada fallo se anota en el registro con el plan y el detalle técnico)
 
 | Orden | TikTok | Resto |
