@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"laboticaria/nucleo/alarmas"
 	"laboticaria/nucleo/api"
 	"laboticaria/nucleo/ayuda"
 	"laboticaria/nucleo/bot"
@@ -285,6 +286,14 @@ func main() {
 	if servicioRecordatorios != nil {
 		recsBot, recsAPI = servicioRecordatorios, servicioRecordatorios
 	}
+	// Alarmas (.alarma): pendientes en alarmas.json. El bot solo las anota; las hace sonar la app Android, que
+	// mira ese archivo.
+	var alarmasBot bot.Alarmas
+	if servicioAlarmas, err := alarmas.Abrir(carpeta, nil); err != nil {
+		log.Printf("alarmas: %v", err)
+	} else {
+		alarmasBot = servicioAlarmas
+	}
 	cliente.AlConectar(func() {
 		if servicioRecordatorios != nil {
 			servicioRecordatorios.AlConectar()
@@ -302,6 +311,7 @@ func main() {
 		Propios:       almacenPropios,
 		Ayuda:         almacenAyuda,
 		Recordatorios: recsBot,
+		Alarmas:       alarmasBot,
 		Version:       *versionFlag,
 	})
 	cliente.AlRecibirMensaje(miBot.Manejar)

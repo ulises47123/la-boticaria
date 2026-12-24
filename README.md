@@ -57,6 +57,7 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.ins <url> <url>…` | Hasta 10 enlaces por mensaje: cada video va en su mensaje, con @ de quien lo pidió, título corto y duración |
 | `.ins` (junto con un video o respondiendo a uno) | Convierte el video o GIF a un MP4 que WhatsApp reproduce (hasta 100 MB) |
 | `.recordar <cuándo> <qué>` | Crea un recordatorio (`.recordatorios` lista, `.borrar <n>` borra) |
+| `.alarma <cuándo> [nombre]` | Hace sonar el celular del bot como un despertador (`.alarmas` lista, `.alarma borrar <n>` quita). Solo el dueño |
 | `.nota <texto>` | Agrega una nota personal (`.nota publica <texto>`: pública) |
 
 Administración de grupos (solo admins; el bot tiene que ser admin del grupo):

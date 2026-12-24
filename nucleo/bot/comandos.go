@@ -34,6 +34,9 @@ var (
 	plReRecordar      = `(?i)^%P%\s*(?:recordar|recordame|recordatorio)(?:\s+([\s\S]*))?$`
 	plReRecordatorios = `(?i)^%P%\s*recordatorios\s*$`
 	plReBorrar        = `(?i)^%P%\s*borrar(?:\s+([\s\S]*))?$`
+	// Alarma que suena en el celular (ver alarmas.go): .alarma <cuándo>, .alarmas y .alarma borrar <n>.
+	plReAlarmas = `(?i)^%P%\s*alarmas\s*$`
+	plReAlarma  = `(?i)^%P%\s*alarma(?:\s+([\s\S]*))?$`
 )
 
 // patrones son las expresiones de los comandos para un juego de prefijos.
@@ -44,6 +47,7 @@ type patrones struct {
 	ayuda                                   *regexp.Regexp
 	nota                                    *regexp.Regexp
 	recordar, recordatorios, borrar         *regexp.Regexp
+	alarma, alarmas                         *regexp.Regexp
 }
 
 // alternativas arma el grupo (?:a|b|...) con los prefijos escapados. Los más largos van primero,
@@ -84,6 +88,8 @@ func compilarPatrones(prefijos []string) *patrones {
 		recordar:      c(plReRecordar),
 		recordatorios: c(plReRecordatorios),
 		borrar:        c(plReBorrar),
+		alarma:        c(plReAlarma),
+		alarmas:       c(plReAlarmas),
 	}
 }
 
@@ -147,6 +153,12 @@ func (p *patrones) interpretar(texto string) (cmd, resto string, ok bool) {
 	if r := p.borrar.FindStringSubmatch(texto); r != nil {
 		return "borrar", strings.TrimSpace(r[1]), true
 	}
+	if p.alarmas.MatchString(texto) {
+		return "alarma", "lista", true
+	}
+	if r := p.alarma.FindStringSubmatch(texto); r != nil {
+		return "alarma", strings.TrimSpace(r[1]), true
+	}
 	return "", "", false
 }
 
@@ -175,6 +187,7 @@ var ListaComandos = []Comando{
 	{ID: "recordar", Nombre: "Recordar", Descripcion: "Guarda un recordatorio para este chat, a la hora que digas.", Ejemplo: ".recordar mañana 9:00 comprar pan", Categoria: "basicos", PorDefecto: true},
 	{ID: "recordatorios", Nombre: "Recordatorios", Descripcion: "Muestra los recordatorios pendientes del chat.", Ejemplo: ".recordatorios", Categoria: "basicos", PorDefecto: true},
 	{ID: "borrar", Nombre: "Borrar recordatorio", Descripcion: "Borra un recordatorio pendiente por su número (el de .recordatorios).", Ejemplo: ".borrar 2", Categoria: "basicos", PorDefecto: true},
+	{ID: "alarma", Nombre: "Alarma", Descripcion: "Hace sonar el celular del bot como un despertador. Solo el dueño.", Ejemplo: ".alarma 7:00 levantarme", Categoria: "basicos", PorDefecto: true},
 }
 
 // idComando traduce el nombre interno del comando (cmd de Interpretar) al id de ListaComandos.

@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.FileObserver;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -58,6 +59,7 @@ public class MotorService extends Service {
     private Thread vigia;
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifi;
+    private FileObserver alarmas; // hay que conservar la referencia para que siga mirando
 
     /** Arranca el servicio desde cualquier contexto. Si Android no lo deja, lo deja registrado. */
     static void arrancar(Context c) {
@@ -83,6 +85,23 @@ public class MotorService extends Service {
         wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ar.laboticaria.nativa:motor");
         wifi.setReferenceCounted(false);
         wifi.acquire();
+        vigilarAlarmas();
+    }
+
+    /** Cada vez que el motor cambia alarmas.json (.alarma desde WhatsApp) se vuelve a programar el reloj. */
+    @SuppressWarnings("deprecation")
+    private void vigilarAlarmas() {
+        File datos = Alarmas.carpeta(this);
+        datos.mkdirs();
+        final Context app = getApplicationContext();
+        alarmas = new FileObserver(datos.getAbsolutePath(), FileObserver.MOVED_TO) {
+            @Override
+            public void onEvent(int evento, String nombre) {
+                if (Alarmas.ARCHIVO.equals(nombre)) Alarmas.sincronizar(app);
+            }
+        };
+        alarmas.startWatching();
+        Alarmas.sincronizar(app);
     }
 
     @Override
@@ -114,6 +133,7 @@ public class MotorService extends Service {
     public void onDestroy() {
         detenido = true;
         corriendo = false;
+        if (alarmas != null) alarmas.stopWatching();
         Process p = proceso;
         if (p != null) {
             p.destroy();

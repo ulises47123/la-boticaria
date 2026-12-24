@@ -23,6 +23,11 @@ src/ar/laboticaria/nativa/
   Bateria.java             pedido de exclusión de ahorro de batería
   Arranque.java            BOOT_COMPLETED / MY_PACKAGE_REPLACED
   Vigilante.java           JobService cada 15 min: reenciende el motor si debe estar encendido
+  Alarmas.java             pasa datos/alarmas.json (.alarma) al reloj de Android (setAlarmClock)
+  AlarmaReceptor.java      recibe la hora y arranca AlarmaServicio
+  AlarmaServicio.java      sonido de alarma en bucle al máximo, vibración y notificación con «Apagar»
+  AlarmaActivity.java      pantalla completa con el botón «APAGAR»
+  PlanAlarmas.java         lógica pura: qué programar y cancelar (la usa tools/pruebas)
 res/                       íconos, colores (tema oscuro Neón), red (solo 127.0.0.1 en claro)
 tools/compilar.sh          compila, empaqueta las bibliotecas nativas, alinea y firma
 tools/firma.keystore       misma firma que app-bot-android

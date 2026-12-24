@@ -328,6 +328,9 @@ public class PrincipalActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Alarmas.sincronizar(this);
+        // Si está sonando una alarma (por ejemplo, sin permiso de notificaciones), mostrar cómo apagarla.
+        if (AlarmaServicio.sonando != null) startActivity(new Intent(this, AlarmaActivity.class));
         visible = true;
         desdeReanudar = SystemClock.elapsedRealtime();
         if (Ajustes.quiereEncendido(this) && !MotorService.corriendo) {
