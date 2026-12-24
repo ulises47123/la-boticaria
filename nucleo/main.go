@@ -38,7 +38,7 @@ import (
 )
 
 // versionApp es la versión del núcleo. compilar.ps1 la fija con -ldflags "-X main.versionApp=...".
-var versionApp = "1.5.0"
+var versionApp = "1.5.1"
 
 // nombreApagado es el marcador (dentro de la carpeta de datos) de "apagado por el usuario".
 const nombreApagado = "apagado"

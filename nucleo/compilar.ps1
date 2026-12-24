@@ -8,7 +8,7 @@ $go   = 'C:\Users\Usuario\tools\go\bin\go.exe'
 $ndk  = 'C:\Users\Usuario\Android\sdk\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin'
 $ccA64 = Join-Path $ndk 'aarch64-linux-android24-clang.cmd'
 $ccA32 = Join-Path $ndk 'armv7a-linux-androideabi24-clang.cmd'
-$version = '1.5.0'
+$version = '1.5.1'
 $flagsLd = "-s -w -X main.versionApp=$version"
 
 New-Item -ItemType Directory -Force -Path 'build\android\arm64-v8a', 'build\android\armeabi-v7a' | Out-Null

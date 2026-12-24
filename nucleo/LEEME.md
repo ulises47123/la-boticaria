@@ -56,7 +56,7 @@ Módulo: `laboticaria/nucleo`.
 | `-android-base` | `<datos>\base` | Carpeta donde se descomprimen python y ffmpeg (`python\`, `ffmpeg\`, `tmp\`). |
 | `-cuenta-x` | vacío | Carpeta de la cuenta de X (`cookies.txt`, `usuario.txt`) que escribe la app. Con sesión, gallery-dl y yt-dlp reciben `--cookies` solo para links de X. Ver `CONTRATO-CUENTA-X.md`. |
 | `-clave` | vacío | Clave de acceso. Ver «Autenticación». Vacío = sin autenticación (modo PC). |
-| `-version-app` | `1.5.0` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
+| `-version-app` | `1.5.1` | Versión de la app que lanza el núcleo. Se devuelve en `/estado.version` y `/version.app`. |
 
 En modo Android, `-temp` por defecto es `<android-base>\temp`.
 
@@ -208,7 +208,7 @@ powershell -ExecutionPolicy Bypass -File compilar.ps1
 ```
 
 Produce `build\nucleo-nuevo.exe` (Windows), `build\android\arm64-v8a\libnucleo.so` (Android
-arm64, sin cgo) y `build\android\armeabi-v7a\libnucleo.so` (Android de 32 bits). La versión se fija con `-ldflags "-X main.versionApp=1.5.0"`. `build\nucleo.exe`
+arm64, sin cgo) y `build\android\armeabi-v7a\libnucleo.so` (Android de 32 bits). La versión se fija con `-ldflags "-X main.versionApp=1.5.1"`. `build\nucleo.exe`
 no se sobrescribe desde el script: si se usa en otra prueba, hay que parar el proceso antes de
 copiar.
 
@@ -217,7 +217,7 @@ El arm de 32 bits necesita cgo y el clang del NDK 28.2.13676358
 
 ## Cómo subir de versión
 
-La única fuente es `main.go`: `var versionApp = "1.5.0"`. De ahí sale todo:
+La única fuente es `main.go`: `var versionApp = "1.5.1"`. De ahí sale todo:
 - `GET /version` → `nucleo` (vía `api.Opciones.VersionNucleo`, que `main.go` llena con `versionApp`).
 - `GET /version` → `app` y `GET /estado` → `version` (el flag `-version-app`, que por defecto es `versionApp`).
 
