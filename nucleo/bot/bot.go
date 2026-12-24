@@ -31,9 +31,8 @@ const (
 	// Plazos de descarga del archivo que mandó el usuario.
 	tiempoDescarga      = 60 * time.Second
 	tiempoDescargaVideo = 120 * time.Second
-	// Plazo de conversión y de envío de cada respuesta.
-	tiempoConversion = 120 * time.Second
-	tiempoEnvio      = 120 * time.Second
+	// Plazo de envío de cada respuesta (el de conversión está en cola.go).
+	tiempoEnvio = 120 * time.Second
 	// Segundos del sticker animado (/s con video o GIF).
 	segundosAnimado = 6
 	// Conversiones de imágenes en paralelo (los videos van de a uno).
@@ -63,6 +62,8 @@ type Enviador interface {
 type Conversor interface {
 	StickerDeImagen(ctx context.Context, imagen []byte) ([]byte, error)
 	StickerDeTexto(ctx context.Context, texto string) ([]byte, error)
+	StickerHoja(ctx context.Context, texto string) ([][]byte, error)
+	StickerPartido(ctx context.Context, imagen []byte) ([][]byte, error)
 	StickerAnimado(ctx context.Context, video []byte, segundos int) ([]byte, error)
 	StickerConSonido(ctx context.Context, video []byte) (webp []byte, ogg []byte, err error)
 	Circular(ctx context.Context, video []byte) (mp4 []byte, segundos int, err error)
@@ -154,6 +155,7 @@ type Bot struct {
 	dup        *antiDup
 	colaVideo  chan struct{}
 	colaImagen chan struct{}
+	etapas     []time.Duration // espera de cada conversión (ver cola.go)
 	trabajos   sync.WaitGroup
 
 	// mu protege cfg y pat (ajustes que cambian desde la API).
@@ -199,6 +201,7 @@ func Nuevo(o Opciones) *Bot {
 		dup:            nuevoAntiDup(),
 		colaVideo:      make(chan struct{}, 1),
 		colaImagen:     make(chan struct{}, maxImagenesParalelas),
+		etapas:         etapasPorDefecto,
 		cfg:            cfg,
 		pat:            compilarPatrones(cfg.Prefijos),
 		rutaConfig:     o.RutaConfig,
@@ -554,6 +557,14 @@ func (b *Bot) despachar(e *events.Message, contenido *waE2E.Message, cmd, resto 
 // comandoSticker implementa /s (conSonido=false) y /sa (conSonido=true).
 // Devuelve el resultado para el registro: ok, uso, duplicado, error_usuario o error.
 func (b *Bot) comandoSticker(e *events.Message, contenido *waE2E.Message, resto string, conSonido bool, rx *reaccion) string {
+	if !conSonido {
+		switch bandera, letras := banderaDeS(resto); bandera {
+		case "b":
+			return b.stickerHoja(e, contenido, letras)
+		case "s":
+			return b.stickerPartido(e, contenido)
+		}
+	}
 	medio, hay := buscarMedio(contenido, e.Info.ID)
 	if !hay {
 		// Con un enlace (en el propio mensaje o en el citado) se baja de ahí.
@@ -600,23 +611,23 @@ func (b *Bot) comandoSticker(e *events.Message, contenido *waE2E.Message, resto 
 		return b.fallo(e, textoSinStickerFalla, err)
 	}
 
-	ctx, cancelar := context.WithTimeout(context.Background(), tiempoConversion)
-	defer cancelar()
-	var webp, ogg []byte
 	animado := medio.Tipo == "video"
-	liberar := b.cola(medio.Tipo)
-	switch {
-	case conSonido:
-		webp, ogg, err = conv.StickerConSonido(ctx, datos)
-	case animado:
-		webp, err = conv.StickerAnimado(ctx, datos, segundosAnimado)
-	default:
-		webp, err = conv.StickerDeImagen(ctx, datos)
-	}
-	liberar()
+	res, err := convertir(b, medio.Tipo, func(ctx context.Context) (r resultadoSticker, err error) {
+		switch {
+		case conSonido:
+			r.webp, r.ogg, err = conv.StickerConSonido(ctx, datos)
+		case animado:
+			r.webp, err = conv.StickerAnimado(ctx, datos, segundosAnimado)
+		default:
+			r.webp, err = conv.StickerDeImagen(ctx, datos)
+		}
+		return r, err
+	})
 	if err != nil {
 		return b.fallo(e, textoSinStickerFalla, err)
 	}
+	webp, ogg := res.webp, res.ogg
+	ctx := context.Background()
 
 	if conSonido {
 		return b.enviarConSonido(ctx, e, conv, webp, ogg)
@@ -628,6 +639,9 @@ func (b *Bot) comandoSticker(e *events.Message, contenido *waE2E.Message, resto 
 	}
 	return "ok"
 }
+
+// resultadoSticker es lo que devuelve la conversión de /s o /sa.
+type resultadoSticker struct{ webp, ogg []byte }
 
 // enviarConSonido manda el sticker con su audio. Si WhatsApp no lo admite, manda
 // el sticker y el audio por separado, con un aviso (como el JS).
@@ -675,9 +689,10 @@ func (b *Bot) stickerDeTexto(e *events.Message, letras string) string {
 	if err != nil {
 		return b.fallo(e, textoSinStickerFalla, err)
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), tiempoConversion)
-	defer cancelar()
-	webp, err := conv.StickerDeTexto(ctx, letras)
+	webp, err := convertir(b, "imagen", func(ctx context.Context) ([]byte, error) {
+		return conv.StickerDeTexto(ctx, letras)
+	})
+	ctx := context.Background()
 	if err != nil {
 		return b.fallo(e, textoSinStickerFalla, err)
 	}
@@ -710,14 +725,19 @@ func (b *Bot) comandoImagen(e *events.Message, contenido *waE2E.Message) string 
 	if err != nil {
 		return b.fallo(e, textoImagenFalla, err)
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), tiempoConversion)
-	defer cancelar()
-	liberar := b.cola("imagen")
-	png, animado, err := conv.StickerAImagen(ctx, datos)
-	liberar()
+	type vuelta struct {
+		png     []byte
+		animado bool
+	}
+	res, err := convertir(b, "imagen", func(ctx context.Context) (v vuelta, err error) {
+		v.png, v.animado, err = conv.StickerAImagen(ctx, datos)
+		return v, err
+	})
 	if err != nil {
 		return b.fallo(e, textoImagenFalla, err)
 	}
+	png, animado := res.png, res.animado
+	ctx := context.Background()
 	pie := ""
 	if animado {
 		pie = textoPrimerCuadro
@@ -752,28 +772,33 @@ func (b *Bot) comandoCircular(e *events.Message, contenido *waE2E.Message, resto
 	if err != nil {
 		return b.fallo(e, textoCircularFalla, err)
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), tiempoConversion)
-	defer cancelar()
-	liberar := b.cola("video")
-	mp4, seg, err := conv.Circular(ctx, datos)
-	var miniatura []byte
-	var ancho, alto int
-	if err == nil {
-		miniatura, _, _, err = conv.Miniatura(ctx, mp4)
-	}
-	if err == nil {
-		ancho, alto, _, err = conv.Dimensiones(ctx, mp4)
-	}
-	liberar()
+	res, err := convertir(b, "video", func(ctx context.Context) (c circular, err error) {
+		if c.mp4, c.seg, err = conv.Circular(ctx, datos); err != nil {
+			return c, err
+		}
+		if c.miniatura, _, _, err = conv.Miniatura(ctx, c.mp4); err != nil {
+			return c, err
+		}
+		c.ancho, c.alto, _, err = conv.Dimensiones(ctx, c.mp4)
+		return c, err
+	})
 	if err != nil {
 		return b.fallo(e, textoCircularFalla, err)
 	}
+	mp4, seg, ancho, alto, miniatura := res.mp4, res.seg, res.ancho, res.alto, res.miniatura
+	ctx := context.Background()
 	if err := b.enviar(ctx, func(ctx context.Context) error {
 		return b.envio.EnviarCircular(ctx, e.Info.Chat, mp4, seg, ancho, alto, miniatura, citaDe(e))
 	}); err != nil {
 		return b.fallo(e, textoCircularFalla, err)
 	}
 	return "ok"
+}
+
+// circular es un video circular ya convertido, listo para mandar.
+type circular struct {
+	mp4, miniatura   []byte
+	seg, ancho, alto int
 }
 
 // conversor devuelve el conversor o un error si no está configurado.

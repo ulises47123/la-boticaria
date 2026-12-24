@@ -212,9 +212,12 @@ func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *pr
 		if err != nil {
 			return err
 		}
-		liberar := b.cola("imagen")
-		webp, err := conv.StickerDeImagen(ctx, datos)
-		liberar()
+		webp, err := convertir(b, "imagen", func(ctx context.Context) ([]byte, error) {
+			return conv.StickerDeImagen(ctx, datos)
+		})
+		if errors.Is(err, errDemoro) {
+			return err
+		}
 		if err != nil {
 			log.Printf("[bot] sticker de enlace (imagen): %v", err)
 			return ErrorUsuario{Texto: textoSinStickerFalla}
@@ -244,14 +247,19 @@ func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *pr
 		return err
 	}
 	p.actualizar(textoConvirtiendo)
-	liberar := b.cola("video")
 	if conSonido {
-		webp, ogg, err := conv.StickerConSonido(ctx, v.MP4)
-		liberar()
+		res, err := convertir(b, "video", func(ctx context.Context) (r resultadoSticker, err error) {
+			r.webp, r.ogg, err = conv.StickerConSonido(ctx, v.MP4)
+			return r, err
+		})
+		if errors.Is(err, errDemoro) {
+			return err
+		}
 		if err != nil {
 			log.Printf("[bot] sticker de enlace con sonido: %v", err)
 			return ErrorUsuario{Texto: textoSinStickerFalla}
 		}
+		webp, ogg := res.webp, res.ogg
 		p.actualizar(textoEnviando)
 		sinSonido, err := b.enviarStickerSonido(ctx, chat, cita, conv, webp, ogg)
 		if err != nil {
@@ -263,8 +271,12 @@ func (b *Bot) trabajoStickerEnlace(ctx context.Context, e *events.Message, p *pr
 		}
 		return nil
 	}
-	webp, err := conv.StickerAnimado(ctx, v.MP4, segundosAnimado)
-	liberar()
+	webp, err := convertir(b, "video", func(ctx context.Context) ([]byte, error) {
+		return conv.StickerAnimado(ctx, v.MP4, segundosAnimado)
+	})
+	if errors.Is(err, errDemoro) {
+		return err
+	}
 	if err != nil {
 		log.Printf("[bot] sticker animado de enlace: %v", err)
 		return ErrorUsuario{Texto: textoSinStickerFalla}
