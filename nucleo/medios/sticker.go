@@ -180,6 +180,11 @@ func (h *Herramientas) elegirFluido(ctx context.Context, t *trabajo, segundos fl
 			if err != nil {
 				return nil, err
 			}
+			if t.sinMezcla {
+				if webp, err = sinRastro(webp); err != nil {
+					return nil, err
+				}
+			}
 			final, err := h.conMetadatos(webp, sonido)
 			if err != nil {
 				return nil, err
@@ -277,7 +282,7 @@ func (h *Herramientas) StickerConSonido(ctx context.Context, video []byte) (webp
 	return h.StickerConSonidoRecortado(ctx, video, Recorte{})
 }
 
-// StickerConSonidoRecortado es StickerConSonido con los recortes de /sa -c y -l (se pueden combinar).
+// StickerConSonidoRecortado es StickerConSonido con los recortes de /sa -c, -l y -f (se pueden combinar).
 func (h *Herramientas) StickerConSonidoRecortado(ctx context.Context, video []byte, r Recorte) (webp []byte, ogg []byte, err error) {
 	t, err := h.nuevoTrabajo(video)
 	if err != nil {
@@ -316,10 +321,18 @@ func (h *Herramientas) sonidoIntento(ctx context.Context, t *trabajo, r Recorte)
 	if err != nil {
 		return resultadoSonido{}, err
 	}
+	circulo := r.Circulo
+	if r.SinFondo {
+		// el intermedio ya sale recortado, sin fondo y, con -c, dentro del círculo
+		if t, err = h.sinFondo(ctx, t, orig, segundos, recorte, r.Rectangulo, r.Circulo); err != nil {
+			return resultadoSonido{}, err
+		}
+		recorte, circulo = "", false
+	}
 	sum := sha256.Sum256(ogg)
 	// a un video de pocos fps (el de .zz) no se lo achica buscando una fluidez que no tiene
 	webp, err := h.elegirFluido(ctx, t, segundos, recorte, base64.StdEncoding.EncodeToString(sum[:]),
-		maxConSonido, min(fpsMinimo(segundos), orig.fps), min(fpsMaxSticker, orig.fps), r.Circulo)
+		maxConSonido, min(fpsMinimo(segundos), orig.fps), min(fpsMaxSticker, orig.fps), circulo)
 	if err != nil {
 		return resultadoSonido{}, err
 	}

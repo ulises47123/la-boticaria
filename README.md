@@ -13,6 +13,23 @@ Bot de WhatsApp para Android. Responde a comandos en el chat (stickers, descarga
 
 Guía y descargas: https://ulises47123.github.io/la-boticaria-web/ · Todas las versiones: [Releases](https://github.com/ulises47123/la-boticaria/releases)
 
+## Novedades 1.5.1
+
+- **`/sa -f`:** sticker animado con sonido y sin fondo. Si el video tiene un fondo de un solo color (verde, azul, blanco, negro, gris…), lo saca y recorta al ras del objeto. Se puede combinar: `-f -c` (en círculo) y `-l -f` (busca el fondo dentro del rectángulo dibujado).
+
+## Novedades 1.5.0
+
+- **`/sa -c` y `/sa -l`:** en círculo, o solo lo de adentro del rectángulo dibujado en el video.
+- **`.z` y `.zz`:** juntan una imagen con un audio, una nota de voz o un video. `.z 0:40 1:10` elige el tramo del audio; sin tiempo, se saca el silencio del principio.
+- **`.a`:** saca el audio en MP3.
+- **`/s -b` y `/s -s`:** texto en una hoja de carpeta, y una foto rectangular partida en dos stickers.
+- **`.canal`:** lo que se pide en un chat se publica también en tu canal.
+- **Administración de grupos:** `.cerrar`, `.abrir`, `.promover`, `.degradar`, `.todos` y `.eliminar`.
+- **`.alarma`:** hace sonar el celular del bot como un despertador.
+- **`.ins` mejorado:** hasta 10 enlaces por mensaje, convierte el video que le mandes, publicaciones con varios videos, nuevo orden de métodos para TikTok y X, y aviso cuando el link está roto.
+- **«Continuar con Google»** ya no queda en blanco al iniciar sesión en el navegador de cuentas.
+- La IA elige las herramientas sin ver tus enlaces ni archivos; espera por etapas cuando hay muchos pedidos; hasta 200 imágenes en comandos propios; se puede volver a vincular sin reiniciar la app.
+
 ## Novedades 1.4.0
 
 - **Cuenta de X (Twitter):** en el panel, pestaña Más, tarjeta «Cuenta de X». Iniciás sesión una vez con tu cuenta en un navegador integrado y `.ins` baja fotos y videos de X que piden iniciar sesión (por ejemplo, los marcados como sensibles). La app no guarda tu contraseña: solo la sesión, en una carpeta privada que no entra en ningún respaldo.
@@ -53,7 +70,7 @@ Usá `.menu` en el chat para ver la lista completa. Algunos ejemplos:
 | `.s -b <texto>` | El texto escrito en una hoja de carpeta, como sticker (o respondiendo a un mensaje) |
 | `.s -s` | Parte una foto rectangular en dos stickers (con la foto o respondiendo a una) |
 | `.sa` | Sticker animado con el sonido de un video |
-| `.sa -c` / `.sa -l` | El mismo en círculo / recortado por dentro del rectángulo dibujado en el video (se pueden combinar) |
+| `.sa -c` / `.sa -l` / `.sa -f` | El mismo en círculo / recortado por dentro del rectángulo dibujado en el video / sin el fondo de un solo color y recortado al ras (se pueden combinar) |
 | `.a` | Saca el audio de un video o un audio en MP3 |
 | `.z` | Guarda una foto, un video, un audio o una nota de voz para juntarlos (`.z borrar` empieza de nuevo). Con un audio, `.z 0:40` lo usa desde ahí y `.z 0:40 1:10` solo ese tramo; sin tiempo, `.zz` saca el silencio del principio |
 | `.zz` | Une lo guardado: imagen y audio (video), imagen y nota de voz (sticker con sonido; más de 40 s, video) o imagen y video (la imagen de miniatura) |

@@ -22,6 +22,8 @@ func TestBanderasSa(t *testing.T) {
 		{"- mirá esto", "", medios.Recorte{}},
 		{"-1", "", medios.Recorte{}},
 		{"— -- -) -c", "", medios.Recorte{Circulo: true}},
+		{"-f", "", medios.Recorte{SinFondo: true}},
+		{"—F -c -l", "", medios.Recorte{Circulo: true, Rectangulo: true, SinFondo: true}},
 		{"-x", "-x", medios.Recorte{}},
 		{"-cl", "-cl", medios.Recorte{}},
 	}
@@ -37,6 +39,7 @@ func TestComandoSaConBanderas(t *testing.T) {
 	for texto, quiero := range map[string][]string{
 		"/sa -c": {"Descargar", "conv:StickerConSonido:c", "conv:Dimensiones", "sticker-sonido"},
 		".sa -l": {"Descargar", "conv:StickerConSonido:l", "conv:Dimensiones", "sticker-sonido"},
+		"/sa -f": {"Descargar", "conv:StickerConSonido:f", "conv:Dimensiones", "sticker-sonido"},
 		"/sa -z": {"texto:*La bandera -z no existe en /sa.*\n" + textoBanderasSa},
 	} {
 		g := &grabador{ident: []types.JID{yo}}

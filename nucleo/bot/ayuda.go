@@ -28,7 +28,7 @@ type fijoAyuda struct {
 // fijosAyuda son los comandos fijos que aparecen en .ayuda. Los alias son los que reconoce pat.interpretar.
 var fijosAyuda = []fijoAyuda{
 	{id: "sticker", nombre: "s", alias: []string{"sticker"}, descripcion: "Hace un sticker con una foto, un video o un texto. -b texto: en una hoja de carpeta. -s: parte una imagen rectangular en dos."},
-	{id: "sticker_sonido", nombre: "sa", alias: []string{"con-sonido"}, descripcion: "Hace un sticker animado con el sonido de un video. Con -c sale en círculo; con -l, solo lo de adentro del rectángulo dibujado."},
+	{id: "sticker_sonido", nombre: "sa", alias: []string{"con-sonido"}, descripcion: "Sticker animado con sonido. -c círculo, -l rectángulo dibujado, -f sin fondo."},
 	{id: "audio", nombre: "a", descripcion: "Saca el audio en MP3."},
 	{id: "join", nombre: "z", uso: "[borrar]", descripcion: "Guarda para juntar. Audio: .z 0:40 1:10 usa ese tramo."},
 	{id: "join", nombre: "zz", descripcion: "Junta lo de .z: imagen con audio, nota de voz o video."},

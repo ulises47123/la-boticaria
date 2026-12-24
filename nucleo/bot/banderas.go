@@ -9,7 +9,8 @@ import (
 )
 
 const textoBanderasSa = "Las que hay son:\n/sa -c  recorta en círculo\n" +
-	"/sa -l  recorta por dentro del rectángulo que dibujaste en el video"
+	"/sa -l  recorta por dentro del rectángulo que dibujaste en el video\n" +
+	"/sa -f  saca el fondo de un solo color y recorta al ras"
 
 // banderasSa lee las banderas de /sa. El teclado del celular a veces cambia "-" por una raya
 // larga, así que también valen. desconocida es la primera bandera que no existe ("" si no hay).
@@ -27,6 +28,8 @@ func banderasSa(resto string) (r medios.Recorte, desconocida string) {
 			r.Circulo = true
 		case "l":
 			r.Rectangulo = true
+		case "f":
+			r.SinFondo = true
 		default:
 			return r, palabra
 		}
@@ -42,6 +45,9 @@ func claveRecorte(r medios.Recorte) string {
 	}
 	if r.Rectangulo {
 		clave += "l"
+	}
+	if r.SinFondo {
+		clave += "f"
 	}
 	return clave
 }

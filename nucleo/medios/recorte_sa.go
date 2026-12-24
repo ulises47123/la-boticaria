@@ -4,17 +4,17 @@ import (
 	"bytes"
 	"context"
 	"image"
-	"image/color"
 	"image/png"
 	"math"
 	"os"
 	"slices"
 )
 
-// Recortes de /sa: -c (círculo) y -l (por dentro del rectángulo dibujado en el video).
+// Recortes de /sa: -c (círculo), -l (por dentro del rectángulo dibujado en el video) y -f (sin fondo).
 type Recorte struct {
 	Circulo    bool
 	Rectangulo bool
+	SinFondo   bool
 }
 
 // textoSinRectangulo se le muestra al usuario cuando -l no encuentra el dibujo: no se corta a ciegas.
@@ -327,18 +327,24 @@ func filtroRecorte(r rectangulo, ancho, alto int) string {
 		":iw*" + fmtSeg(float64(r.x0)/a) + ":ih*" + fmtSeg(float64(r.y0)/b)
 }
 
-// mascaraCircular arma un PNG gris de lado x lado: blanco dentro del círculo, negro afuera, con el
-// borde suavizado.
-func (t *trabajo) mascaraCircular(lado int) (string, error) {
-	ruta := t.ruta("circulo-" + itoa(lado) + ".png")
-	img := image.NewGray(image.Rect(0, 0, lado, lado))
+// mascaraDeCirculo devuelve lado x lado grises: 255 dentro del círculo, 0 afuera, borde suavizado.
+func mascaraDeCirculo(lado int) []byte {
+	m := make([]byte, lado*lado)
 	radio := float64(lado) / 2
 	for y := 0; y < lado; y++ {
 		for x := 0; x < lado; x++ {
 			d := math.Hypot(float64(x)+0.5-radio, float64(y)+0.5-radio)
-			img.SetGray(x, y, color.Gray{Y: uint8(255 * math.Max(0, math.Min(1, radio-d+0.5)))})
+			m[y*lado+x] = uint8(255 * math.Max(0, math.Min(1, radio-d+0.5)))
 		}
 	}
+	return m
+}
+
+// mascaraCircular arma un PNG gris de lado x lado: blanco dentro del círculo, negro afuera, con el
+// borde suavizado.
+func (t *trabajo) mascaraCircular(lado int) (string, error) {
+	ruta := t.ruta("circulo-" + itoa(lado) + ".png")
+	img := &image.Gray{Pix: mascaraDeCirculo(lado), Stride: lado, Rect: image.Rect(0, 0, lado, lado)}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return "", err

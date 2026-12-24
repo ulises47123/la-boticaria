@@ -110,6 +110,8 @@ type trabajo struct {
 	dir     string
 	entrada string
 	n       int // contador para nombres de salida únicos dentro de la carpeta
+	// sinMezcla: la entrada tiene transparencia que cambia; cada cuadro del webp reemplaza al anterior
+	sinMezcla bool
 }
 
 // nuevoTrabajo crea una subcarpeta única dentro de h.Temp y guarda el medio de entrada. Quien lo
